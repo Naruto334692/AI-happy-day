@@ -179,12 +179,12 @@ jobs:
           root = Path(".ci/flutter_ios_harness")
           pubspec = root / "pubspec.yaml"
           text = pubspec.read_text()
-          marker = "dependencies:\\n  flutter:\\n"
+          marker = "dependencies:\n  flutter:\n"
           replacement = (
-              "dependencies:\\n"
-              "  local_ai_native:\\n"
-              "    path: ../../packages/local_ai_native\\n"
-              "  flutter:\\n"
+              "dependencies:\n"
+              "  local_ai_native:\n"
+              "    path: ../../packages/local_ai_native\n"
+              "  flutter:\n"
           )
           if marker not in text:
               raise SystemExit("Flutter template dependencies block changed")
@@ -205,7 +205,7 @@ jobs:
               ),
             ));
           }
-          """.strip() + "\\n")
+          """.strip() + "\n")
           PY
 
       - name: Resolve iOS harness dependencies
