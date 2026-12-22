@@ -4,17 +4,25 @@
 
 ## GitHub snapshot
 
-Эта ветка содержит проверяемые native local-AI компоненты Stage 27.31.4 и адаптеры Stage 27.32:
+Эта ветка содержит проверяемые native local-AI компоненты Stage 27.31.4 и адаптеры Stage 27.32, а также отдельный FFI-пакет Stage 27.33:
 
-- C++17 bounded event queue, cancelable generation worker and PCM validation.
+- C++17 bounded event queue, cancellable generation worker and PCM validation.
 - llama.cpp v1.2.0 adapter source for local GGUF loading and token generation.
 - whisper.cpp v1.9.6 adapter source for local PCM transcription.
-- Local SHA-256 revalidation before model loading.
-- Separate CMake targets and CI jobs for CORE, LLAMA and WHISPER.
+- Local SHA-256 verification before model loading and private-directory path confinement.
+- C ABI and Dart FFI APIs for local text generation and speech transcription.
+- Separate CMake targets and CI jobs for CORE, LLAMA and WHISPER; a Dart/FFI CI workflow is added for Stage 27.33.
 
-Это supplemental native snapshot, а не полный Flutter-проект. Накопительная исходная версия проекта поставляется отдельным ZIP. Flutter FFI, подключение реального каталога моделей к интерфейсу и APK/IPA/Desktop release builds ещё не завершены.
+Это supplemental native/FFI snapshot, а не полный Flutter-проект. Полное подключение пакета к экрану дневника, каталогу моделей и пользовательским настройкам приложения, а также release-сборки APK/IPA/Desktop ещё не завершены и требуют отдельной интеграции и тестирования.
 
-## Build
+## Privacy baseline
+
+- User diary records, photos, voice recordings and transcripts are not sent to a cloud service by the native local-AI package.
+- The user imports model files into app-private storage; no model download is performed at runtime.
+- Upstream source submodules are used only during developer/CI builds.
+- No face recognition or person identification is included.
+
+## Build native targets
 
 Initialize the pinned upstream submodules, then configure each engine in its own build directory:
 
@@ -33,4 +41,4 @@ cmake --build build/whisper --parallel 2
 ctest --test-dir build/whisper --output-on-failure
 ```
 
-All model files are imported by the user into the local app storage. No model downloads are performed by the application.
+See `packages/local_ai_native/README.md` and `docs/STAGE_27_33_FLUTTER_FFI.md` for the Dart FFI package.

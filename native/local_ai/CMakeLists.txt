@@ -8,6 +8,13 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(AHD_ENGINE "CORE" CACHE STRING "Build target: CORE, LLAMA, or WHISPER")
 set_property(CACHE AHD_ENGINE PROPERTY STRINGS CORE LLAMA WHISPER)
 option(AHD_BUILD_TESTS "Build host-side native AI tests" ON)
+option(AHD_BUILD_FFI_SHARED "Build shared libraries for Dart FFI packaging" OFF)
+
+if(AHD_BUILD_FFI_SHARED)
+  set(AHD_BACKEND_LIBRARY_TYPE SHARED)
+else()
+  set(AHD_BACKEND_LIBRARY_TYPE STATIC)
+endif()
 
 add_library(ahd_local_ai_core STATIC
   src/ahd_event_queue.cpp
@@ -77,14 +84,30 @@ elseif(AHD_ENGINE STREQUAL "LLAMA")
   set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 
   add_subdirectory("${AHD_LLAMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama.cpp" EXCLUDE_FROM_ALL)
-  add_library(ahd_llama_backend STATIC
+  add_library(ahd_llama_backend ${AHD_BACKEND_LIBRARY_TYPE}
     src/ahd_llama_backend.cpp
     src/ahd_llm_c_api.cpp
   )
   target_include_directories(ahd_llama_backend PUBLIC include)
   target_link_libraries(ahd_llama_backend PUBLIC ahd_local_ai_core llama)
   target_compile_features(ahd_llama_backend PUBLIC cxx_std_17)
-  target_compile_definitions(ahd_llama_backend PRIVATE AHD_LOCAL_AI_BUILD=1)
+  if(AHD_BUILD_FFI_SHARED)
+    target_compile_definitions(ahd_llama_backend
+      PRIVATE AHD_LOCAL_AI_BUILD=1
+      PUBLIC AHD_LOCAL_AI_SHARED=1
+    )
+    set_target_properties(ahd_llama_backend PROPERTIES
+      CXX_VISIBILITY_PRESET hidden
+      VISIBILITY_INLINES_HIDDEN YES
+    )
+    install(TARGETS ahd_llama_backend
+      RUNTIME DESTINATION bin
+      LIBRARY DESTINATION lib
+      ARCHIVE DESTINATION lib
+    )
+  else()
+    target_compile_definitions(ahd_llama_backend PRIVATE AHD_LOCAL_AI_BUILD=1)
+  endif()
   if(MSVC)
     target_compile_options(ahd_llama_backend PRIVATE /W4 /WX)
   else()
@@ -127,14 +150,30 @@ elseif(AHD_ENGINE STREQUAL "WHISPER")
   set(GGML_SYCL OFF CACHE BOOL "" FORCE)
 
   add_subdirectory("${AHD_WHISPER_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/whisper.cpp" EXCLUDE_FROM_ALL)
-  add_library(ahd_whisper_engine STATIC
+  add_library(ahd_whisper_engine ${AHD_BACKEND_LIBRARY_TYPE}
     src/ahd_whisper_engine.cpp
     src/ahd_whisper_c_api.cpp
   )
   target_include_directories(ahd_whisper_engine PUBLIC include)
   target_link_libraries(ahd_whisper_engine PUBLIC ahd_local_ai_core whisper)
   target_compile_features(ahd_whisper_engine PUBLIC cxx_std_17)
-  target_compile_definitions(ahd_whisper_engine PRIVATE AHD_LOCAL_AI_BUILD=1)
+  if(AHD_BUILD_FFI_SHARED)
+    target_compile_definitions(ahd_whisper_engine
+      PRIVATE AHD_LOCAL_AI_BUILD=1
+      PUBLIC AHD_LOCAL_AI_SHARED=1
+    )
+    set_target_properties(ahd_whisper_engine PROPERTIES
+      CXX_VISIBILITY_PRESET hidden
+      VISIBILITY_INLINES_HIDDEN YES
+    )
+    install(TARGETS ahd_whisper_engine
+      RUNTIME DESTINATION bin
+      LIBRARY DESTINATION lib
+      ARCHIVE DESTINATION lib
+    )
+  else()
+    target_compile_definitions(ahd_whisper_engine PRIVATE AHD_LOCAL_AI_BUILD=1)
+  endif()
   if(MSVC)
     target_compile_options(ahd_whisper_engine PRIVATE /W4 /WX)
   else()

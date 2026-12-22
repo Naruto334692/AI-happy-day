@@ -1,0 +1,19 @@
+name: local_ai_native
+description: Offline native LLM and speech runtime for AI Happy-day.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+dependencies:
+  ffi: ^2.2.0
+  hooks: ^2.2.0
+  code_assets: ^2.2.0
+  native_toolchain_cmake: ^0.3.0
+  android_libcpp_shared: ^0.3.1
+  logging: ^1.3.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

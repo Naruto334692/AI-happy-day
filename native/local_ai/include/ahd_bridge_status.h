@@ -2,9 +2,8 @@
 
 #include <stdint.h>
 
-/* The current native targets are static libraries. Define
- * AHD_LOCAL_AI_SHARED only when packaging a shared library and importing it
- * from another binary. */
+/* Static native targets are the default. Define AHD_LOCAL_AI_SHARED when
+ * packaging an exported shared library for Dart FFI. */
 #if defined(_WIN32) && defined(AHD_LOCAL_AI_SHARED)
 #  if defined(AHD_LOCAL_AI_BUILD)
 #    define AHD_LOCAL_AI_API __declspec(dllexport)
