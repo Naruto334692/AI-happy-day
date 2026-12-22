@@ -11,6 +11,7 @@
 #include <new>
 #include <shared_mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct ahd_whisper_handle {
@@ -26,7 +27,7 @@ struct ahd_whisper_handle {
 
 namespace {
 
-void write_error(const std::string& message,
+void write_error(const std::string_view message,
                  char* buffer,
                  const size_t capacity,
                  size_t* required) noexcept {
@@ -208,6 +209,10 @@ ahd_native_status ahd_whisper_transcribe(
             handle->cancelled.store(false, std::memory_order_release);
             handle->transcribing = true;
         }
+        {
+            std::lock_guard<std::mutex> result_lock(handle->result_mutex);
+            handle->segments.clear();
+        }
 
         std::vector<ahd::local_ai::TranscriptSegment> segments;
         std::string error;
@@ -259,10 +264,26 @@ ahd_native_status ahd_whisper_transcribe(
         write_error({}, error_buffer, error_capacity, error_required_bytes);
         return AHD_NATIVE_OK;
     } catch (const std::bad_alloc&) {
+        try {
+            std::lock_guard<std::mutex> state_lock(handle->state_mutex);
+            handle->transcribing = false;
+        } catch (...) {}
+        try {
+            std::lock_guard<std::mutex> result_lock(handle->result_mutex);
+            handle->segments.clear();
+        } catch (...) {}
         write_error("not enough memory for transcription", error_buffer,
                     error_capacity, error_required_bytes);
         return AHD_NATIVE_OUT_OF_MEMORY;
     } catch (...) {
+        try {
+            std::lock_guard<std::mutex> state_lock(handle->state_mutex);
+            handle->transcribing = false;
+        } catch (...) {}
+        try {
+            std::lock_guard<std::mutex> result_lock(handle->result_mutex);
+            handle->segments.clear();
+        } catch (...) {}
         write_error("unexpected native transcription error", error_buffer,
                     error_capacity, error_required_bytes);
         return AHD_NATIVE_INTERNAL_ERROR;
@@ -271,10 +292,14 @@ ahd_native_status ahd_whisper_transcribe(
 
 ahd_native_status ahd_whisper_cancel(ahd_whisper_handle* handle) {
     if (handle == nullptr) return AHD_NATIVE_INVALID_ARGUMENT;
-    std::lock_guard<std::mutex> state_lock(handle->state_mutex);
-    if (!handle->transcribing || handle->unloading) return AHD_NATIVE_INVALID_STATE;
-    handle->cancelled.store(true, std::memory_order_release);
-    return AHD_NATIVE_OK;
+    try {
+        std::lock_guard<std::mutex> state_lock(handle->state_mutex);
+        if (!handle->transcribing || handle->unloading) return AHD_NATIVE_INVALID_STATE;
+        handle->cancelled.store(true, std::memory_order_release);
+        return AHD_NATIVE_OK;
+    } catch (...) {
+        return AHD_NATIVE_INTERNAL_ERROR;
+    }
 }
 
 ahd_native_status ahd_whisper_segment_count(
@@ -283,9 +308,13 @@ ahd_native_status ahd_whisper_segment_count(
     if (handle == nullptr || out_count == nullptr) {
         return AHD_NATIVE_INVALID_ARGUMENT;
     }
-    std::lock_guard<std::mutex> result_lock(handle->result_mutex);
-    *out_count = handle->segments.size();
-    return AHD_NATIVE_OK;
+    try {
+        std::lock_guard<std::mutex> result_lock(handle->result_mutex);
+        *out_count = handle->segments.size();
+        return AHD_NATIVE_OK;
+    } catch (...) {
+        return AHD_NATIVE_INTERNAL_ERROR;
+    }
 }
 
 ahd_native_status ahd_whisper_get_segment(
@@ -303,20 +332,24 @@ ahd_native_status ahd_whisper_get_segment(
         return AHD_NATIVE_INVALID_ARGUMENT;
     }
 
-    std::lock_guard<std::mutex> result_lock(handle->result_mutex);
-    if (index >= handle->segments.size()) return AHD_NATIVE_INVALID_ARGUMENT;
+    try {
+        std::lock_guard<std::mutex> result_lock(handle->result_mutex);
+        if (index >= handle->segments.size()) return AHD_NATIVE_INVALID_ARGUMENT;
 
-    const auto& segment = handle->segments[index];
-    *text_required_bytes = segment.text.size() + 1U;
-    if (text_buffer == nullptr || text_capacity < *text_required_bytes) {
-        return AHD_NATIVE_BUFFER_TOO_SMALL;
+        const auto& segment = handle->segments[index];
+        *text_required_bytes = segment.text.size() + 1U;
+        if (text_buffer == nullptr || text_capacity < *text_required_bytes) {
+            return AHD_NATIVE_BUFFER_TOO_SMALL;
+        }
+
+        std::memcpy(text_buffer, segment.text.data(), segment.text.size());
+        text_buffer[segment.text.size()] = '\0';
+        *start_ms = segment.start_ms;
+        *end_ms = segment.end_ms;
+        return AHD_NATIVE_OK;
+    } catch (...) {
+        return AHD_NATIVE_INTERNAL_ERROR;
     }
-
-    std::memcpy(text_buffer, segment.text.data(), segment.text.size());
-    text_buffer[segment.text.size()] = '\0';
-    *start_ms = segment.start_ms;
-    *end_ms = segment.end_ms;
-    return AHD_NATIVE_OK;
 }
 
 ahd_native_status ahd_whisper_unload(ahd_whisper_handle* handle) {

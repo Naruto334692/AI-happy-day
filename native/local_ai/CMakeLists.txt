@@ -14,6 +14,7 @@ add_library(ahd_local_ai_core STATIC
   src/ahd_generation_worker.cpp
   src/ahd_audio_pcm_contract.cpp
   src/ahd_sha256.cpp
+  src/ahd_utf8_stream.cpp
 )
 target_include_directories(ahd_local_ai_core PUBLIC include)
 target_compile_features(ahd_local_ai_core PUBLIC cxx_std_17)

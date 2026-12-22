@@ -6,23 +6,30 @@
 - Local SHA-256 implementation and standard known-vector test.
 - LlamaBackend and WhisperEngine native adapters.
 - Path confinement and SHA-256 revalidation before model load.
-- UTF-8 stream assembler for multi-byte token fragments in LlamaBackend.
+- Shared UTF-8 stream assembler that keeps multi-byte token fragments intact across chunk boundaries.
+- Tests for split Cyrillic, four-byte emoji, invalid bytes and incomplete final UTF-8 sequences.
 - Separate CMake targets for CORE, LLAMA and WHISPER.
 - C ABI headers and wrappers for both engines.
 - Smoke tests for adapter linkage, model-load rejection, C API handle lifecycle, event polling, cancellation state, path traversal and SHA-256 mismatch.
 
-## CI results before the C ABI update
+## Previously verified native adapter CI
 
-At commit `027267686b89022a24a2512298bd89fc5e8aaaf7`:
+The adapter-only commit before the C ABI update reported:
 - CORE Ubuntu: passed.
 - CORE Windows: passed.
-- WHISPER Ubuntu: build passed; an outdated smoke-test assertion failed. It was corrected in the later test revision.
-- LLAMA Ubuntu: build/test passed in the refreshed run.
-- macOS CORE: queued/not yet executed.
+- WHISPER Ubuntu: build and smoke tests passed after correcting the outdated expected error string.
+- LLAMA Ubuntu: build and smoke tests passed.
+- macOS CORE: runner remained queued during the last inspection.
 
-## C ABI verification
+## Current C ABI / UTF-8 verification
 
-The C API wrappers and tests are added after the adapter-only run. Their build/test status must be read from the GitHub Actions run for the commit containing the C API files. The previous adapter-only success does not certify these new C ABI sources.
+The C API wrappers, C API smoke tests and UTF-8 assembler tests are added in the latest revision. Their build/test result must be taken from GitHub Actions for the current branch head. The earlier adapter-only run does not certify these newest sources.
+
+Expected targets:
+- CORE on Ubuntu and Windows, with ten host test groups.
+- LLAMA on Ubuntu, with adapter and C ABI smoke tests.
+- WHISPER on Ubuntu, with adapter and C ABI smoke tests.
+- macOS CORE is also configured but depends on runner availability.
 
 ## Not verified
 

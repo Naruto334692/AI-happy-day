@@ -21,11 +21,10 @@ The LlamaBackend uses the pinned llama.cpp C API to:
 - recompute SHA-256 and compare it with the local model catalog digest;
 - load model and context on CPU;
 - tokenize and prefill prompts in bounded batches;
-- sample tokens, convert token pieces and emit complete UTF-8 sequences;
-- hold incomplete multi-byte UTF-8 token fragments until the following token arrives;
+- sample tokens and convert token pieces;
+- assemble incomplete multi-byte UTF-8 fragments across token boundaries;
+- replace invalid trailing byte sequences at end-of-generation;
 - use the compute abort callback to observe cancellation.
-
-The model catalog/import flow remains responsible for recording the expected digest and license acceptance. Native model load rehashes the bytes before opening the model.
 
 ## Speech adapter
 
@@ -54,11 +53,11 @@ No system speech-recognition service or remote transcription endpoint is used by
 
 The native adapter targets are static libraries in this stage. Building shared platform code assets and the Dart FFI bindings is a following step.
 
-## Build and verification
+## Tests and verification
 
-The CI matrix builds CORE on Ubuntu and Windows (macOS runner is pending), and separately builds LLAMA and WHISPER on Ubuntu. Each adapter has native and C ABI smoke tests. These smoke tests verify ABI linkage and fail-closed behaviour when no valid model is installed; they do not prove inference quality.
+The dependency-free native core now has ten host test groups, including the SHA-256 known vector and UTF-8 split-token tests for Cyrillic, emoji, invalid bytes and incomplete final fragments. LLM and Whisper builds each have adapter and C ABI smoke tests for fail-closed behaviour, model hash mismatch and private-path confinement.
 
-Commands are documented in native/local_ai/README.md.
+GitHub Actions builds CORE on Ubuntu and Windows (macOS runner may remain queued), and separately builds LLAMA and WHISPER on Ubuntu. The workflow run associated with the latest commit is the source of truth for these new C ABI tests.
 
 ## Explicit limitations
 

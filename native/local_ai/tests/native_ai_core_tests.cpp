@@ -2,6 +2,7 @@
 #include "ahd_event_queue.hpp"
 #include "ahd_generation_worker.hpp"
 #include "ahd_sha256.hpp"
+#include "ahd_utf8_stream.hpp"
 
 #include <atomic>
 #include <cassert>
@@ -269,6 +270,41 @@ void test_sha256_file() {
     std::error_code ec;
     std::filesystem::remove(path, ec);
     CHECK(!ec);
+}
+
+
+void test_utf8_stream_assembler() {
+    ahd::local_ai::Utf8OutputAssembler stream;
+    std::atomic_bool cancelled{false};
+    std::string output;
+    const auto emit = [&](std::string_view chunk) {
+        output.append(chunk.data(), chunk.size());
+        return true;
+    };
+
+    // Russian/Cyrillic two-byte sequence split across token boundaries.
+    CHECK(stream.push(std::string_view("\\xD0", 1), emit, cancelled));
+    CHECK(output.empty());
+    CHECK(stream.push(std::string_view("\\x96!", 2), emit, cancelled));
+    CHECK(output == "Ж!");
+
+    // Four-byte emoji split across two more token pieces.
+    const std::string first_emoji("\\xF0\\x9F", 2);
+    const std::string second_emoji("\\x92\\xA9", 2);
+    CHECK(stream.push(first_emoji, emit, cancelled));
+    CHECK(output == "Ж!");
+    CHECK(stream.push(second_emoji, emit, cancelled));
+    CHECK(output == "Ж!💩");
+
+    // Invalid bytes are replaced instead of leaking malformed UTF-8.
+    const char invalid = static_cast<char>(0xff);
+    CHECK(stream.push(std::string_view(&invalid, 1), emit, cancelled));
+    CHECK(output == "Ж!💩�");
+
+    // Incomplete tail is finalized as U+FFFD at the end of generation.
+    CHECK(stream.push(std::string_view("\\xE2\\x82", 2), emit, cancelled));
+    CHECK(stream.finish(emit, cancelled));
+    CHECK(output == "Ж!💩��");
 }
 
 }  // namespace

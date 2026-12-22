@@ -21,7 +21,7 @@ cmake --build build/llama --parallel 2
 ctest --test-dir build/llama --output-on-failure
 ```
 
-The C ABI is in `include/ahd_llm_c_api.h`. It uses opaque handles, UTF-8 paths, request IDs, event polling and explicit cancellation. Poll returns a required buffer size without removing an event if the caller's buffer is too small.
+C ABI functions are in `include/ahd_llm_c_api.h`. The bridge uses opaque handles, UTF-8 paths, request IDs, event polling and explicit cancellation. Poll returns a required buffer size without removing an event if the caller's buffer is too small.
 
 ### whisper.cpp adapter and C ABI
 
@@ -32,7 +32,7 @@ cmake --build build/whisper --parallel 2
 ctest --test-dir build/whisper --output-on-failure
 ```
 
-The C ABI is in `include/ahd_whisper_c_api.h`. Transcription is synchronous; Flutter must invoke it from a worker isolate/native worker. Cancellation can be requested concurrently using the handle's cancel function.
+C ABI functions are in `include/ahd_whisper_c_api.h`. Transcription is synchronous; Flutter must invoke it from a worker isolate/native worker. Cancellation can be requested concurrently using the handle's cancel function.
 
 ## Runtime privacy and model integrity
 
@@ -47,7 +47,8 @@ The C ABI is in `include/ahd_whisper_c_api.h`. Transcription is synchronous; Flu
 ## Implemented
 
 - Bounded generation event queue and single-job worker.
-- LlamaBackend: local model loading, path confinement, SHA-256 revalidation, GGUF magic check, context creation, chunked prompt prefill, token sampling, UTF-8 token assembly and compute cancellation.
+- Shared UTF-8 output assembler: incomplete multi-byte sequences are retained across token fragments; malformed bytes are replaced before reaching Flutter.
+- LlamaBackend: local model loading, path confinement, SHA-256 revalidation, GGUF magic check, context creation, chunked prompt prefill, token sampling, UTF-8 output assembly and compute cancellation.
 - WhisperEngine: local speech-model loading, path confinement, SHA-256 revalidation, serialized 16 kHz mono PCM transcription, language selection, segment extraction and cancellation.
 - C ABI wrappers for both engines, with status codes, explicit lifecycle and bounded output buffers.
 - Host smoke tests verify adapter linkage, no-model fail-closed behaviour, path traversal rejection and SHA-256 mismatch rejection.

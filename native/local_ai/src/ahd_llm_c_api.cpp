@@ -11,6 +11,7 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <string_view>
 
 struct ahd_llm_handle {
     std::shared_ptr<ahd::local_ai::LlamaBackend> backend;
@@ -20,7 +21,7 @@ struct ahd_llm_handle {
 
 namespace {
 
-void write_error(const std::string& message,
+void write_error(const std::string_view message,
                  char* buffer,
                  const size_t capacity,
                  size_t* required) noexcept {
