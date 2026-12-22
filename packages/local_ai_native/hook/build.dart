@@ -6,8 +6,6 @@ import 'package:native_toolchain_cmake/native_toolchain_cmake.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
-    if (!input.config.buildCodeAssets) return;
-
     final logger = Logger('local_ai_native')
       ..level = Level.ALL
       ..onRecord.listen((record) => stderr.writeln(record));
