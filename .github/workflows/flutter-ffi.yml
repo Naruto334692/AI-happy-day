@@ -19,7 +19,7 @@ on:
       - ".github/workflows/flutter-ffi.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   dart-and-native-assets:
@@ -48,32 +48,9 @@ jobs:
         working-directory: packages/local_ai_native
         run: dart pub get
 
-      - name: Apply Dart formatting (temporary CI worktree)
+      - name: Verify Dart formatting
         working-directory: packages/local_ai_native
-        run: dart format .
-
-      - name: Commit Dart formatter results
-        if: github.event_name == 'push'
-        run: |
-          if git diff --quiet -- packages/local_ai_native; then
-            echo "Dart sources are already formatted."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add packages/local_ai_native/lib packages/local_ai_native/hook packages/local_ai_native/test
-          git add packages/local_ai_native/pubspec.yaml packages/local_ai_native/analysis_options.yaml packages/local_ai_native/README.md
-          git commit -m "Format local-AI Dart FFI sources"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
-      - name: Preserve formatted package for review
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: stage-27-33-formatted-dart
-          path: packages/local_ai_native/
-          if-no-files-found: error
-          retention-days: 7
+        run: dart format --output=none --set-exit-if-changed .
 
       - name: Analyze Dart package
         working-directory: packages/local_ai_native
