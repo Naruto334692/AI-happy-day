@@ -1,14 +1,14 @@
-# local_ai_native — Stage 27.33
+# local_ai_native
 
-Offline Dart FFI facade for the AI Happy-day native engines.
+Offline Dart FFI facade and local model storage utilities for AI Happy-day.
 
-## Scope
+## Runtime scope
 
 - Local GGUF model loading and streaming text generation through llama.cpp.
 - Local Whisper model loading and speech transcription through whisper.cpp.
 - Native SHA-256 verification at model load.
 - Relative model paths anchored to the app-private model directory, with native canonical-path validation.
-- Model files are never downloaded by this package.
+- Model files are user-imported; this package never downloads model files.
 - Model loading and Whisper inference run in helper isolates.
 - LLM generation runs on the native worker; Dart polls its bounded event queue.
 - No analytics, telemetry, cloud inference, cloud sync, or background upload is included.
@@ -16,28 +16,37 @@ Offline Dart FFI facade for the AI Happy-day native engines.
 
 The CMake build hook may resolve build tools or compile pinned source submodules during developer/CI builds. This is build-time work only; it is not model download or runtime network activity.
 
-## Add to an app
+## Import a model locally
 
-Add a path dependency:
+The app should first let the user choose a file through the platform's local document/file picker. Pass that selected file to `LocalModelImporter`; the importer has no network client or remote URL API.
 
-~~~yaml
-dependencies:
-  local_ai_native:
-    path: packages/local_ai_native
-~~~
+```dart
+final importer = LocalModelImporter(
+  appPrivateModelDirectory: appPrivateModelDirectory,
+);
 
-The parent Flutter project must use an SDK with native build-hook support (Flutter 3.38+ / Dart 3.10+).
+final imported = await importer.importFile(
+  source: selectedFile,
+  modelId: 'diary-local-llm',
+  kind: LocalModelKind.text,
+  onProgress: (copied, total) {
+    // Update local import progress.
+  },
+);
+
+final modelSpec = imported.model; // LocalModelFile with verified SHA-256.
+```
+
+Text models are stored as `text/<modelId>.gguf`; Whisper weights as `speech/<modelId>.bin`. The importer streams the copy, calculates SHA-256 while writing, uses a same-directory temporary file and atomic rename, rejects symbolic links/path-like IDs, refuses implicit overwrite, enforces a configurable size ceiling and removes partial files on cancellation/failure. The receiving root must be an OS-provided app-private directory.
+
+The importer does not grant itself file-picker permissions, enumerate device storage or discover files outside the path supplied by the user.
 
 ## Load and generate text
 
-~~~dart
+```dart
 final textRuntime = LocalAiTextRuntime();
 await textRuntime.loadModel(
-  LocalModelFile(
-    privateRoot: appPrivateModelDirectory,
-    relativePath: 'text/model.gguf',
-    sha256: modelCatalogSha256,
-  ),
+  modelSpec,
   contextTokens: 4096,
   threadCount: 4,
 );
@@ -52,24 +61,20 @@ await for (final event in textRuntime.generate(
 }
 
 await textRuntime.dispose();
-~~~
+```
 
 ## Load and transcribe speech
 
-~~~dart
+```dart
 final speechRuntime = LocalAiSpeechRuntime();
 await speechRuntime.loadModel(
-  LocalModelFile(
-    privateRoot: appPrivateModelDirectory,
-    relativePath: 'speech/ggml-base.bin',
-    sha256: speechModelCatalogSha256,
-  ),
+  speechModelSpec,
   threadCount: 4,
 );
 
 final segments = await speechRuntime.transcribe(pcm16kMono);
 await speechRuntime.dispose();
-~~~
+```
 
 The speech input contract is mono float32 PCM, 16 kHz, and no more than 30 seconds per chunk. Audio decoding/resampling and secure file selection belong to the app layer.
 
@@ -77,13 +82,13 @@ The speech input contract is mono float32 PCM, 16 kHz, and no more than 30 secon
 
 From this directory:
 
-~~~bash
+```bash
 dart pub get
 dart format --output=none --set-exit-if-changed .
 dart analyze
 dart test --reporter expanded
-~~~
+```
 
-Stage 27.34 GitHub Actions run passed strict formatting, Dart analysis, all 8 Dart tests, both Linux x64 CMake shared-library builds, CodeAsset discovery and both native FFI symbol lookups. Android ARM64 and iOS builds remain separate acceptance tasks. See `docs/STAGE_27_34_CI_HARDENING.md`.
+CI validates the Dart package, native shared-library builds, FFI symbol lookup and platform harness packaging. See the stage reports in `docs/`.
 
-The CMake Dart toolchain package is experimental. Real-model inference, Android ARM64 performance, memory pressure, and physical-device latency are not validated by host CI alone.
+The CMake Dart toolchain package is experimental. Real-model inference, Android/iOS device performance, memory pressure and physical-device latency are not validated by host CI alone.
