@@ -84,6 +84,6 @@ dart analyze
 dart test --reporter expanded
 ~~~
 
-The build hook compiles the Llama and Whisper shared libraries separately because their upstream CMake projects contain independent ggml target graphs. Native smoke tests still run in the repository's native CI workflow.
+Stage 27.34 GitHub Actions run passed strict formatting, Dart analysis, all 8 Dart tests, both Linux x64 CMake shared-library builds, CodeAsset discovery and both native FFI symbol lookups. Android ARM64 and iOS builds remain separate acceptance tasks. See `docs/STAGE_27_34_CI_HARDENING.md`.
 
-native_toolchain_cmake is experimental. This package must pass Flutter/Dart CI before it is treated as release-ready. Real-model inference, Android ARM64 performance, memory pressure, and physical-device latency are not validated by host smoke tests alone.
+The CMake Dart toolchain package is experimental. Real-model inference, Android ARM64 performance, memory pressure, and physical-device latency are not validated by host CI alone.

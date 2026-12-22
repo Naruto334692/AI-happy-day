@@ -9,7 +9,7 @@ Add a separate Dart package at `packages/local_ai_native` that connects Flutter 
 - Dart package manifest and strict analyzer settings.
 - Build hook runs two independent CMake builds: one for llama.cpp and one for whisper.cpp.
 - CMake can produce shared FFI libraries or retain the existing static libraries used by native host tests.
-- C ABI export visibility is configured for Windows and ELF/Mach-O builds.
+- C ABI export visibility is configured for Windows and GCC/Clang ELF/Mach-O builds.
 - Dart @Native bindings for the LLM and Whisper C functions.
 - `LocalAiTextRuntime`: model loading in a helper isolate, bounded generation event polling, cancellation and unload.
 - `LocalAiSpeechRuntime`: model loading and synchronous Whisper inference in helper isolates; PCM input is transferred with TransferableTypedData.
@@ -36,22 +36,26 @@ dart analyze
 dart test --reporter expanded
 ```
 
-The build hook compiles pinned llama.cpp and whisper.cpp submodules separately and discovers the resulting shared code assets. Android also includes `android_libcpp_shared` so the C++ shared runtime can be packaged.
+The build hook compiles the Llama and Whisper shared libraries separately because their upstream CMake projects contain independent ggml target graphs. Android also includes `android_libcpp_shared` so the C++ shared runtime can be packaged.
 
-## Status and limitations
+### Stage 27.34 CI verification
 
-- Source files and CI workflow are committed in this branch once the corresponding feature commit is created.
-- Local Dart format/analyze/test results are not available in the current environment because the Dart and Flutter SDKs are not installed.
-- The Dart CI workflow must pass before this wrapper is considered verified.
-- Native smoke tests do not load a full user model. Real model inference, generation quality, memory pressure, latency, thermal behaviour and Android ARM64 performance still require physical-device testing.
-- The FFI package is not yet connected to the full Flutter diary application; the GitHub repository remains a supplemental native/FFI snapshot rather than the complete app source.
-- The CMake Dart toolchain package is marked experimental; changes in its API may require adjustments.
+GitHub Actions run [51066888703](https://github.com/Naruto334692/AI-happy-day/actions/runs/51066888703) passed on Flutter 3.50.4 / Dart 3.14.4:
 
-## Acceptance criteria for the next stage
+- dependency resolution passed;
+- strict Dart format check passed;
+- `dart analyze` passed;
+- all 8 Dart tests passed;
+- `libahd_llama_backend.so` and `libahd_whisper_engine.so` were built and installed;
+- both native shared libraries were discovered and registered as Dart CodeAssets;
+- the FFI test resolved both public engine-version symbols.
 
-1. Dart package format, analyzer and unit tests pass on CI.
-2. Both shared libraries are built and discovered as code assets on Android ARM64.
-3. No model or user content is downloaded or uploaded during runtime.
-4. Cancellation and disposal do not access freed native handles.
-5. Text generation and speech transcription work with user-imported models on a physical Android device.
-6. Only after these checks, connect the runtime to the local-AI screen and create a new cumulative archive.
+This CI validates Linux x86_64 host assets. It does not yet verify Android ARM64, iOS, model inference, or physical-device performance. The detailed corrections and test boundaries are recorded in `docs/STAGE_27_34_CI_HARDENING.md`.
+
+## Release boundary
+
+- The package is not yet connected to the complete Flutter diary application; the current GitHub repository is a supplemental native/FFI snapshot, not the full app source.
+- No GGUF or Whisper weights are committed or auto-downloaded.
+- Real-model inference, Russian-language quality, RAM usage, thermal behaviour and generation/transcription latency remain untested on physical devices.
+- `native_toolchain_cmake` is experimental; its API may change and must remain covered by CI.
+- Full Local-only acceptance still requires an end-to-end network audit and platform builds for the complete Flutter app.
