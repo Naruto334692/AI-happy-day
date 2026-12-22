@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "runtime_network_access": false,
+  "dependencies": [
+    {
+      "name": "llama.cpp",
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "tag": "v1.2.0",
+      "commit": "7b923e60af99239b876f33c192b736623ab573cf",
+      "integration_status": "pinned_not_yet_linked"
+    },
+    {
+      "name": "whisper.cpp",
+      "repository": "https://github.com/ggml-org/whisper.cpp",
+      "tag": "v1.9.6",
+      "commit": "96ec4d9823e9d0211944172da35f9f29134af990",
+      "integration_status": "pinned_not_yet_linked"
+    }
+  ],
+  "notes": [
+    "The dependency pins are build-time references only; models are never downloaded by the app.",
+    "Each inference engine must be built in an isolated dependency graph because both projects include ggml internals.",
+    "The current native core contains a bounded event queue, a single-job worker contract, and PCM input validation. It does not yet execute llama.cpp or whisper.cpp inference."
+  ]
+}

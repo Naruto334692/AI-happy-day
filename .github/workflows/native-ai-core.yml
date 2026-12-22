@@ -1,0 +1,30 @@
+name: native-ai-core
+
+on:
+  push:
+    paths:
+      - 'native/local_ai/**'
+      - '.github/workflows/native-ai-core.yml'
+  pull_request:
+    paths:
+      - 'native/local_ai/**'
+      - '.github/workflows/native-ai-core.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native/local_ai -B build/native-ai -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/native-ai --config Release --parallel 2
+      - name: Test
+        run: ctest --test-dir build/native-ai -C Release --output-on-failure
