@@ -1,12 +1,15 @@
 #include "ahd_audio_pcm_contract.hpp"
 #include "ahd_event_queue.hpp"
 #include "ahd_generation_worker.hpp"
+#include "ahd_sha256.hpp"
 
 #include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -138,7 +141,7 @@ void test_worker_generates_chunks_and_completes() {
     }
     CHECK(joined == "Привет, мир!");
     CHECK(complete);
-    CHECK(!worker.cancel(101));  // A late cancel cannot rewrite a completed request.
+    CHECK(!worker.cancel(101));
 }
 
 void test_worker_cancel_and_reject_concurrent_job() {
@@ -240,6 +243,34 @@ void test_audio_pcm_contract() {
         samples.data(), samples.size(), 16000, 1) == AudioValidation::sample_out_of_range);
 }
 
+void test_sha256_file() {
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = std::filesystem::temp_directory_path() /
+        (std::string("ahd-sha256-") + unique + ".txt");
+    {
+        std::ofstream output(path, std::ios::binary);
+        CHECK(static_cast<bool>(output));
+        output << "abc";
+        CHECK(static_cast<bool>(output));
+    }
+
+    std::string digest;
+    std::string error;
+    CHECK(ahd::local_ai::sha256_file(path, digest, error));
+    CHECK(digest == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    CHECK(ahd::local_ai::is_sha256_hex(digest));
+    std::string upper = digest;
+    for (auto& ch : upper) {
+        if (ch >= 'a' && ch <= 'f') ch = static_cast<char>(ch - 'a' + 'A');
+    }
+    CHECK(ahd::local_ai::sha256_equal(digest, upper));
+    CHECK(!ahd::local_ai::is_sha256_hex("not-a-digest"));
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    CHECK(!ec);
+}
+
 }  // namespace
 
 int main() {
@@ -251,6 +282,7 @@ int main() {
     test_worker_exception_reports_error();
     test_worker_input_limits_and_backend_state();
     test_audio_pcm_contract();
-    std::cout << "native_ai_core_tests: 8 test groups passed\n";
+    test_sha256_file();
+    std::cout << "native_ai_core_tests: 9 test groups passed\n";
     return 0;
 }

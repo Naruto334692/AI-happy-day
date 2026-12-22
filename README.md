@@ -4,16 +4,33 @@
 
 ## GitHub snapshot
 
-Эта ветка публикует отдельный проверяемый компонент **Stage 27.31.4 — Native Local-AI Core**: C++17-ядро очереди событий, управления задачей генерации и проверки аудиоданных.
+Эта ветка содержит проверяемые native local-AI компоненты Stage 27.31.4 и адаптеры Stage 27.32:
 
-Важно: этот снимок репозитория не является полным Flutter-приложением и не содержит накопительный исходный архив Stage 27.30. Полный накопительный пакет Stage 27.31.4 передан отдельно. Нативные движки llama.cpp и whisper.cpp пока закреплены по версиям, но ещё не подключены к приложению.
+- C++17 bounded event queue, cancelable generation worker and PCM validation.
+- llama.cpp v1.2.0 adapter source for local GGUF loading and token generation.
+- whisper.cpp v1.9.6 adapter source for local PCM transcription.
+- Local SHA-256 revalidation before model loading.
+- Separate CMake targets and CI jobs for CORE, LLAMA and WHISPER.
 
-## Проверка Native Core
+Это supplemental native snapshot, а не полный Flutter-проект. Накопительная исходная версия проекта поставляется отдельным ZIP. Flutter FFI, подключение реального каталога моделей к интерфейсу и APK/IPA/Desktop release builds ещё не завершены.
+
+## Build
+
+Initialize the pinned upstream submodules, then configure each engine in its own build directory:
 
 ```bash
-cmake -S native/local_ai -B build/native-ai -DCMAKE_BUILD_TYPE=Release
-cmake --build build/native-ai --parallel 2
-ctest --test-dir build/native-ai --output-on-failure
+git submodule update --init --recursive
+cmake -S native/local_ai -B build/core -DAHD_ENGINE=CORE -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core --parallel 2
+ctest --test-dir build/core --output-on-failure
+
+cmake -S native/local_ai -B build/llama -DAHD_ENGINE=LLAMA -DCMAKE_BUILD_TYPE=Release
+cmake --build build/llama --parallel 2
+ctest --test-dir build/llama --output-on-failure
+
+cmake -S native/local_ai -B build/whisper -DAHD_ENGINE=WHISPER -DCMAKE_BUILD_TYPE=Release
+cmake --build build/whisper --parallel 2
+ctest --test-dir build/whisper --output-on-failure
 ```
 
-Реальное выполнение локальной языковой модели и распознавание речи остаются отключёнными до завершения адаптеров и платформенной проверки. Тестовый fake backend используется только в host-тестах и не выдаёт ответы в приложение.
+All model files are imported by the user into the local app storage. No model downloads are performed by the application.

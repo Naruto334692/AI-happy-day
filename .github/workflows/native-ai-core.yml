@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'native/local_ai/**'
+      - '.gitmodules'
       - '.github/workflows/native-ai-core.yml'
   pull_request:
     paths:
       - 'native/local_ai/**'
+      - '.gitmodules'
       - '.github/workflows/native-ai-core.yml'
 
 permissions:
@@ -18,12 +20,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            engine: CORE
+          - os: windows-latest
+            engine: CORE
+          - os: macos-latest
+            engine: CORE
+          - os: ubuntu-latest
+            engine: LLAMA
+          - os: ubuntu-latest
+            engine: WHISPER
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Configure
-        run: cmake -S native/local_ai -B build/native-ai -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S native/local_ai -B build/native-ai -DCMAKE_BUILD_TYPE=Release -DAHD_ENGINE=${{ matrix.engine }}
       - name: Build
         run: cmake --build build/native-ai --config Release --parallel 2
       - name: Test
