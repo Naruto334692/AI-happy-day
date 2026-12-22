@@ -8,7 +8,7 @@ Built on the verified cumulative Stage 27.30 source archive. The archive is the 
 
 - Added `native/local_ai` with a dependency-free C++17 core.
 - Added bounded event queue: 64 events / 256 KiB by default.
-- Added single-request generation worker contract, input limits, cancellation and safe join/unload ordering, including serialized cancellation against completion and backend exceptions. Host tests now include an explicit backend-exception regression.
+- Added single-request generation worker contract, input limits, cancellation and safe join/unload ordering, including serialized cancellation against completion and backend exceptions, with terminal-event publication before the worker becomes idle. Host tests include an explicit backend-exception regression.
 - Added terminal event priority so a stopped UI cannot leave a producer blocked forever behind a full text queue.
 - Added 16 kHz mono float32 audio chunk validation with a 30-second per-chunk bound.
 - Pinned llama.cpp v1.2.0 at `7b923e60af99239b876f33c192b736623ab573cf` and whisper.cpp v1.9.6 at `96ec4d9823e9d0211944172da35f9f29134af990` as build-time references.

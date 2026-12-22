@@ -82,24 +82,23 @@ void GenerationWorker::run(const std::uint64_t request_id,
         error_code = 3;
     }
 
-    // Serialize the terminal-state decision with cancel(). This also covers
-    // exception paths: cancellation cannot race an already-selected error.
-    bool was_cancelled = false;
+    // Serialize the terminal-state decision with cancel(). Publish the
+    // terminal event before marking the request idle so a completed request
+    // is always observable by the polling consumer.
     {
         std::lock_guard<std::mutex> state_lock(request_state_mutex_);
-        was_cancelled = cancelled_.load(std::memory_order_acquire);
+        const bool was_cancelled = cancelled_.load(std::memory_order_acquire);
+        if (was_cancelled) {
+            queue_.push_terminal(Event{request_id, EventType::cancelled, {}, 0});
+        } else if (succeeded) {
+            queue_.push_terminal(Event{request_id, EventType::complete, {}, 0});
+        } else {
+            if (error_message.size() > 1024) error_message.resize(1024);
+            queue_.push_terminal(Event{request_id, EventType::error,
+                                       std::move(error_message), error_code});
+        }
         active_request_.store(0, std::memory_order_release);
         running_.store(false, std::memory_order_release);
-    }
-
-    if (was_cancelled) {
-        queue_.push_terminal(Event{request_id, EventType::cancelled, {}, 0});
-    } else if (succeeded) {
-        queue_.push_terminal(Event{request_id, EventType::complete, {}, 0});
-    } else {
-        if (error_message.size() > 1024) error_message.resize(1024);
-        queue_.push_terminal(Event{request_id, EventType::error,
-                                   std::move(error_message), error_code});
     }
 }
 

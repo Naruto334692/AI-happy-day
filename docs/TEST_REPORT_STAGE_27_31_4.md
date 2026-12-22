@@ -41,7 +41,7 @@ TSAN_OPTIONS=halt_on_error=1 ctest --test-dir build/native-ai-tsan --output-on-f
 - ThreadSanitizer CTest: **1/1 test executable passed**.
 - Warnings are treated as errors for the native core and test targets.
 
-Covered behaviours: bounded queue count/bytes, no event loss when the consumer buffer is too small, producer back-pressure, cancellation wake-up, terminal cancellation priority, serialized cancel-vs-completion state transitions (including backend exception paths), single active generation, invalid request limits, backend-unavailable fail-closed behaviour, and 16 kHz mono float32 PCM validation with bounded chunk length.
+Covered behaviours: bounded queue count/bytes, no event loss when the consumer buffer is too small, producer back-pressure, cancellation wake-up, terminal cancellation priority, serialized cancel-vs-completion state transitions (including backend exception paths), terminal-event publication before idle state, single active generation, invalid request limits, backend-unavailable fail-closed behaviour, and 16 kHz mono float32 PCM validation with bounded chunk length.
 
 ## Not executed / blockers
 
