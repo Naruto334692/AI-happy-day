@@ -319,6 +319,7 @@ int main() {
     test_worker_input_limits_and_backend_state();
     test_audio_pcm_contract();
     test_sha256_file();
-    std::cout << "native_ai_core_tests: 9 test groups passed\n";
+    test_utf8_stream_assembler();
+    std::cout << "native_ai_core_tests: 10 test groups passed\n";
     return 0;
 }
