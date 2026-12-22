@@ -283,17 +283,23 @@ void test_utf8_stream_assembler() {
     };
 
     // Russian/Cyrillic two-byte sequence split across token boundaries.
-    CHECK(stream.push(std::string_view("\\xD0", 1), emit, cancelled));
+    const char cyrillic_first[] = {static_cast<char>(0xD0)};
+    const char cyrillic_second[] = {static_cast<char>(0x96), '!'};
+    CHECK(stream.push(std::string_view(cyrillic_first, sizeof(cyrillic_first)),
+                      emit, cancelled));
     CHECK(output.empty());
-    CHECK(stream.push(std::string_view("\\x96!", 2), emit, cancelled));
+    CHECK(stream.push(std::string_view(cyrillic_second, sizeof(cyrillic_second)),
+                      emit, cancelled));
     CHECK(output == "Ж!");
 
     // Four-byte emoji split across two more token pieces.
-    const std::string first_emoji("\\xF0\\x9F", 2);
-    const std::string second_emoji("\\x92\\xA9", 2);
-    CHECK(stream.push(first_emoji, emit, cancelled));
+    const char emoji_first[] = {static_cast<char>(0xF0), static_cast<char>(0x9F)};
+    const char emoji_second[] = {static_cast<char>(0x92), static_cast<char>(0xA9)};
+    CHECK(stream.push(std::string_view(emoji_first, sizeof(emoji_first)),
+                      emit, cancelled));
     CHECK(output == "Ж!");
-    CHECK(stream.push(second_emoji, emit, cancelled));
+    CHECK(stream.push(std::string_view(emoji_second, sizeof(emoji_second)),
+                      emit, cancelled));
     CHECK(output == "Ж!💩");
 
     // Invalid bytes are replaced instead of leaking malformed UTF-8.
@@ -302,7 +308,11 @@ void test_utf8_stream_assembler() {
     CHECK(output == "Ж!💩�");
 
     // Incomplete tail is finalized as U+FFFD at the end of generation.
-    CHECK(stream.push(std::string_view("\\xE2\\x82", 2), emit, cancelled));
+    const char incomplete_tail[] = {
+        static_cast<char>(0xE2), static_cast<char>(0x82)
+    };
+    CHECK(stream.push(std::string_view(incomplete_tail, sizeof(incomplete_tail)),
+                      emit, cancelled));
     CHECK(stream.finish(emit, cancelled));
     CHECK(output == "Ж!💩��");
 }
