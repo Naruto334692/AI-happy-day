@@ -20,7 +20,6 @@ namespace ahd::local_ai {
 namespace {
 
 std::once_flag g_backend_init_once;
-constexpr std::string_view kUtf8Replacement = "\xEF\xBF\xBD";
 
 bool should_abort(void* user_data) {
     const auto* cancelled = static_cast<const std::atomic_bool*>(user_data);
