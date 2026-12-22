@@ -62,8 +62,9 @@ void main() {
 
     expect(result.model.relativePath, p.join('speech', 'speech-base.bin'));
     expect(
-      await File(p.join(result.model.privateRoot, result.model.relativePath))
-          .readAsBytes(),
+      await File(
+        p.join(result.model.privateRoot, result.model.relativePath),
+      ).readAsBytes(),
       [1, 2, 3, 4],
     );
   });

@@ -85,7 +85,9 @@ class LocalModelImporter {
     final modelDirectory = Directory(p.join(root, kind.directory));
     await _prepareModelDirectory(modelDirectory, root);
 
-    final lockFile = File(p.join(modelDirectory.path, '.$modelId.import.lock'));
+    final lockFile = File(
+      p.join(modelDirectory.path, '.$modelId.import.lock'),
+    );
     try {
       await lockFile.create(exclusive: true);
     } on FileSystemException {
