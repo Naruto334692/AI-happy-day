@@ -24,6 +24,7 @@ class LocalAiSpeechSegment {
 class LocalAiSpeechRuntime {
   Pointer<Void>? _handle;
   Future<List<Map<String, Object>>>? _activeTranscription;
+  Completer<void>? _transcriptionDone;
   bool _disposed = false;
   bool _loading = false;
 
@@ -109,7 +110,9 @@ class LocalAiSpeechRuntime {
         language,
       ),
     );
+    final done = Completer<void>();
     _activeTranscription = future;
+    _transcriptionDone = done;
 
     try {
       final result = await future;
@@ -123,6 +126,10 @@ class LocalAiSpeechRuntime {
           )
           .toList(growable: false);
     } finally {
+      if (!done.isCompleted) done.complete();
+      if (identical(_transcriptionDone, done)) {
+        _transcriptionDone = null;
+      }
       if (identical(_activeTranscription, future)) {
         _activeTranscription = null;
       }
@@ -132,13 +139,26 @@ class LocalAiSpeechRuntime {
   Future<void> cancel() async {
     final handle = _handle;
     if (handle == null || _disposed || _activeTranscription == null) return;
-    final status = ahdWhisperCancel(handle);
-    if (status != LocalAiStatus.ok.code &&
-        status != LocalAiStatus.invalidState.code) {
-      checkNativeStatus(
-        status,
-        message: 'Could not cancel speech transcription.',
-      );
+    await _requestCancel(handle);
+  }
+
+  Future<void> _requestCancel(Pointer<Void> handle) async {
+    final done = _transcriptionDone;
+    if (done == null) return;
+
+    // The worker isolate may not have entered ahd_whisper_transcribe yet.
+    // Retry while it is still pending; the first INVALID_STATE is not proof
+    // that the transcription has already finished.
+    while (!done.isCompleted) {
+      final status = ahdWhisperCancel(handle);
+      if (status == LocalAiStatus.ok.code) return;
+      if (status != LocalAiStatus.invalidState.code) {
+        checkNativeStatus(
+          status,
+          message: 'Could not cancel speech transcription.',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 2));
     }
   }
 
@@ -150,10 +170,13 @@ class LocalAiSpeechRuntime {
     _handle = null;
     if (handle == null) return;
 
-    ahdWhisperCancel(handle);
+    final active = _activeTranscription;
+    if (active != null) {
+      await _requestCancel(handle);
+    }
 
     try {
-      await _activeTranscription;
+      await active;
     } catch (_) {
       // Cancellation is expected during dispose.
     }
