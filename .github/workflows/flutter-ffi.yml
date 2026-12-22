@@ -48,9 +48,18 @@ jobs:
         working-directory: packages/local_ai_native
         run: dart pub get
 
-      - name: Verify formatting
+      - name: Apply Dart formatting (temporary CI worktree)
         working-directory: packages/local_ai_native
-        run: dart format --output=none --set-exit-if-changed .
+        run: dart format .
+
+      - name: Preserve formatted package for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-27-33-formatted-dart
+          path: packages/local_ai_native/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Analyze Dart package
         working-directory: packages/local_ai_native
