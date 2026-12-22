@@ -59,3 +59,90 @@ jobs:
       - name: Run Dart tests and native build hooks
         working-directory: packages/local_ai_native
         run: dart test --reporter expanded
+
+
+  android-arm64-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout with pinned native dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create a minimal Flutter FFI harness
+        run: |
+          mkdir -p .ci/flutter_ffi_harness
+          flutter create --platforms=android --project-name=local_ai_ffi_smoke .ci/flutter_ffi_harness
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path(".ci/flutter_ffi_harness")
+          pubspec = root / "pubspec.yaml"
+          text = pubspec.read_text()
+          marker = "dependencies:\n  flutter:\n"
+          replacement = (
+              "dependencies:\n"
+              "  local_ai_native:\n"
+              "    path: ../../packages/local_ai_native\n"
+              "  flutter:\n"
+          )
+          if marker not in text:
+              raise SystemExit("Flutter template dependencies block changed")
+          pubspec.write_text(text.replace(marker, replacement, 1))
+
+          (root / "lib" / "main.dart").write_text("""
+          import 'package:flutter/material.dart';
+          import 'package:local_ai_native/local_ai_native.dart';
+
+          void main() {
+            final llmVersion = LocalAiTextRuntime().engineVersion;
+            final whisperVersion = LocalAiSpeechRuntime().engineVersion;
+            runApp(MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: Text('LLM: $llmVersion / Whisper: $whisperVersion'),
+                ),
+              ),
+            ));
+          }
+          """.strip() + "\n")
+          PY
+
+      - name: Resolve Android harness dependencies
+        working-directory: .ci/flutter_ffi_harness
+        run: flutter pub get
+
+      - name: Build Android ARM64 APK with local native assets
+        working-directory: .ci/flutter_ffi_harness
+        run: flutter build apk --debug --target-platform android-arm64
+
+      - name: Verify native ARM64 libraries in APK
+        working-directory: .ci/flutter_ffi_harness
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          apk = Path("build/app/outputs/flutter-apk/app-debug.apk")
+          if not apk.is_file():
+              raise SystemExit(f"APK not found: {apk}")
+
+          required = {
+              "lib/arm64-v8a/libahd_llama_backend.so",
+              "lib/arm64-v8a/libahd_whisper_engine.so",
+              "lib/arm64-v8a/libc++_shared.so",
+          }
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+          missing = sorted(required - names)
+          if missing:
+              raise SystemExit("Missing Android ARM64 libraries: " + ", ".join(missing))
+          print("Android ARM64 APK contains both local-AI libraries and libc++_shared.so")
+          PY
