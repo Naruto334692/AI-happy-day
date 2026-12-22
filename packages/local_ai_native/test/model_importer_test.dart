@@ -116,7 +116,7 @@ void main() {
 
   test('rejects files that exceed the configured size limit', () async {
     final source = File(p.join(sandbox.path, 'large.gguf'));
-    await source.writeAsBytes(List<int>.filled(1025, 7));
+    await source.writeAsBytes(List<int>.filled(1024 * 1024 + 1, 7));
 
     await expectLater(
       importer.importFile(
