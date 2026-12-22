@@ -6,9 +6,10 @@ import 'package:native_toolchain_cmake/native_toolchain_cmake.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
-    final logger = Logger('local_ai_native')
+    Logger.root
       ..level = Level.ALL
       ..onRecord.listen((record) => stderr.writeln(record));
+    final logger = Logger('local_ai_native');
 
     final sourceDir = input.packageRoot.resolve('../../native/local_ai/');
 
