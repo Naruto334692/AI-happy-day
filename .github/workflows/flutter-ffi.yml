@@ -48,10 +48,6 @@ jobs:
         working-directory: packages/local_ai_native
         run: dart pub get
 
-      - name: Print canonical formatting for model importer
-        working-directory: packages/local_ai_native
-        run: dart format --output=show lib/src/model_importer.dart test/model_importer_test.dart
-
       - name: Verify Dart formatting
         working-directory: packages/local_ai_native
         run: dart format --output=none --set-exit-if-changed .

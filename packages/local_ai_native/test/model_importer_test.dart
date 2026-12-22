@@ -38,10 +38,7 @@ void main() {
     );
 
     final imported = File(
-      p.join(
-        result.model.privateRoot,
-        result.model.relativePath,
-      ),
+      p.join(result.model.privateRoot, result.model.relativePath),
     );
     expect(await imported.readAsBytes(), bytes);
     expect(result.sizeBytes, bytes.length);
