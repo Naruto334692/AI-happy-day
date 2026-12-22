@@ -6,6 +6,20 @@ import 'package:path/path.dart' as p;
 
 import 'model_spec.dart';
 
+class _DigestAccumulator implements Sink<Digest> {
+  final List<Digest> _values = <Digest>[];
+
+  @override
+  void add(Digest value) {
+    _values.add(value);
+  }
+
+  @override
+  void close() {}
+
+  Digest get single => _values.single;
+}
+
 enum LocalModelKind {
   text('text', 'gguf'),
   speech('speech', 'bin');
@@ -120,7 +134,7 @@ class LocalModelImporter {
       await temporaryFile.create(exclusive: true);
 
       output = temporaryFile.openWrite();
-      final digestAccumulator = AccumulatorSink<Digest>();
+      final digestAccumulator = _DigestAccumulator();
       digestInput = sha256.startChunkedConversion(digestAccumulator);
       var copiedBytes = 0;
 
@@ -152,7 +166,7 @@ class LocalModelImporter {
       await output.close();
       outputClosed = true;
 
-      final digest = digestAccumulator.events.single.toString();
+      final digest = digestAccumulator.single.toString();
       final finalDestinationType = await FileSystemEntity.type(
         destination.path,
         followLinks: false,
