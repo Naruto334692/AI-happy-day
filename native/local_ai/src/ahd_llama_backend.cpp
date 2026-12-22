@@ -10,6 +10,7 @@
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -18,6 +19,7 @@ namespace ahd::local_ai {
 namespace {
 
 std::once_flag g_backend_init_once;
+constexpr std::string_view kUtf8Replacement = "\xEF\xBF\xBD";
 
 bool should_abort(void* user_data) {
     const auto* cancelled = static_cast<const std::atomic_bool*>(user_data);
@@ -71,6 +73,100 @@ bool resolve_model_file(const std::filesystem::path& model_root,
     resolved = candidate;
     return true;
 }
+
+class Utf8OutputAssembler final {
+public:
+    bool push(const std::string_view bytes,
+              const std::function<bool(std::string_view)>& emit,
+              const std::atomic_bool& cancelled) {
+        pending_.append(bytes.data(), bytes.size());
+        std::string ready;
+        ready.reserve(pending_.size());
+
+        std::size_t offset = 0;
+        while (offset < pending_.size()) {
+            const auto first = static_cast<unsigned char>(pending_[offset]);
+            if (first <= 0x7fU) {
+                ready.push_back(static_cast<char>(first));
+                ++offset;
+                continue;
+            }
+
+            std::size_t sequence_length = 0;
+            unsigned char second_min = 0x80U;
+            unsigned char second_max = 0xbfU;
+
+            if (first >= 0xc2U && first <= 0xdfU) {
+                sequence_length = 2;
+            } else if (first >= 0xe0U && first <= 0xefU) {
+                sequence_length = 3;
+                if (first == 0xe0U) second_min = 0xa0U;
+                if (first == 0xedU) second_max = 0x9fU;
+            } else if (first >= 0xf0U && first <= 0xf4U) {
+                sequence_length = 4;
+                if (first == 0xf0U) second_min = 0x90U;
+                if (first == 0xf4U) second_max = 0x8fU;
+            }
+
+            if (sequence_length == 0U) {
+                ready.append(kUtf8Replacement.data(), kUtf8Replacement.size());
+                ++offset;
+                continue;
+            }
+
+            const auto available = pending_.size() - offset;
+            const auto second = available > 1U
+                ? static_cast<unsigned char>(pending_[offset + 1U])
+                : static_cast<unsigned char>(0U);
+
+            if (available > 1U && (second < second_min || second > second_max)) {
+                ready.append(kUtf8Replacement.data(), kUtf8Replacement.size());
+                ++offset;
+                continue;
+            }
+
+            bool invalid_continuation = false;
+            const auto inspect_count = std::min(sequence_length, available);
+            for (std::size_t index = 2U; index < inspect_count; ++index) {
+                const auto continuation =
+                    static_cast<unsigned char>(pending_[offset + index]);
+                if (continuation < 0x80U || continuation > 0xbfU) {
+                    invalid_continuation = true;
+                    break;
+                }
+            }
+
+            if (invalid_continuation) {
+                ready.append(kUtf8Replacement.data(), kUtf8Replacement.size());
+                ++offset;
+                continue;
+            }
+
+            if (available < sequence_length) break;
+
+            ready.append(pending_.data() + offset, sequence_length);
+            offset += sequence_length;
+        }
+
+        if (offset > 0U) pending_.erase(0, offset);
+        if (!ready.empty()) {
+            if (cancelled.load(std::memory_order_acquire)) return false;
+            return emit(ready);
+        }
+        return true;
+    }
+
+    bool finish(const std::function<bool(std::string_view)>& emit,
+                const std::atomic_bool& cancelled) {
+        if (pending_.empty()) return true;
+        pending_.clear();
+        if (cancelled.load(std::memory_order_acquire)) return false;
+        return emit(kUtf8Replacement);
+    }
+
+private:
+    std::string pending_;
+};
 
 }  // namespace
 
@@ -289,6 +385,7 @@ bool LlamaBackend::generate(
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7F));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
+    Utf8OutputAssembler utf8;
     for (std::uint32_t step = 0; step < max_tokens; ++step) {
         if (cancelled.load(std::memory_order_acquire)) {
             error_message = "generation cancelled";
@@ -297,6 +394,10 @@ bool LlamaBackend::generate(
 
         const auto token = llama_sampler_sample(sampler, context, -1);
         if (llama_vocab_is_eog(vocab, token)) {
+            if (!utf8.finish(emit, cancelled)) {
+                error_message = "generation cancelled while finalizing UTF-8 output";
+                return false;
+            }
             error_message.clear();
             return true;
         }
@@ -316,15 +417,18 @@ bool LlamaBackend::generate(
                 vocab, token, larger.data(),
                 static_cast<std::int32_t>(larger.size()), 0, true);
             if (piece_size <= 0 ||
-                !emit(std::string_view(larger.data(), static_cast<std::size_t>(piece_size)))) {
+                !utf8.push(std::string_view(larger.data(),
+                                            static_cast<std::size_t>(piece_size)),
+                           emit, cancelled)) {
                 error_message = cancelled.load(std::memory_order_acquire)
                     ? "generation cancelled"
                     : "failed to emit generated text";
                 return false;
             }
         } else if (piece_size > 0) {
-            if (!emit(std::string_view(piece_buffer.data(),
-                                       static_cast<std::size_t>(piece_size)))) {
+            if (!utf8.push(std::string_view(piece_buffer.data(),
+                                            static_cast<std::size_t>(piece_size)),
+                           emit, cancelled)) {
                 error_message = cancelled.load(std::memory_order_acquire)
                     ? "generation cancelled"
                     : "failed to emit generated text";
@@ -333,6 +437,10 @@ bool LlamaBackend::generate(
         }
 
         if (step + 1U == max_tokens) {
+            if (!utf8.finish(emit, cancelled)) {
+                error_message = "generation cancelled while finalizing UTF-8 output";
+                return false;
+            }
             error_message.clear();
             return true;
         }
@@ -342,6 +450,10 @@ bool LlamaBackend::generate(
         const auto next_position = last_position + 1;
         if (next_position < 0 ||
             static_cast<std::uint32_t>(next_position) >= impl_->context_tokens) {
+            if (!utf8.finish(emit, cancelled)) {
+                error_message = "generation cancelled while finalizing UTF-8 output";
+                return false;
+            }
             error_message.clear();
             return true;
         }
@@ -361,6 +473,10 @@ bool LlamaBackend::generate(
         }
     }
 
+    if (!utf8.finish(emit, cancelled)) {
+        error_message = "generation cancelled while finalizing UTF-8 output";
+        return false;
+    }
     error_message.clear();
     return true;
 }

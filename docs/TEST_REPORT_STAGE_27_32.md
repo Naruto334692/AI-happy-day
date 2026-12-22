@@ -1,30 +1,36 @@
-# AI Happy-day — Stage 27.32 verification status
+# AI Happy-day — Stage 27.32 verification report
 
-## Changes in this stage
+## Added
 
-- Added local SHA-256 implementation with a standard known-vector test.
-- Added llama.cpp v1.2.0 C++ adapter source.
-- Added whisper.cpp v1.9.6 C++ adapter source.
-- Added model-root path confinement and SHA-256 revalidation before model loading.
-- Added separate CORE, LLAMA and WHISPER CMake build modes.
-- Added Git submodule pins and CI matrix jobs.
-- Added no-model adapter smoke tests; these must fail closed instead of returning simulated output.
+- Pinned llama.cpp v1.2.0 and whisper.cpp v1.9.6 as build-time git submodules.
+- Local SHA-256 implementation and standard known-vector test.
+- LlamaBackend and WhisperEngine native adapters.
+- Path confinement and SHA-256 revalidation before model load.
+- UTF-8 stream assembler for multi-byte token fragments in LlamaBackend.
+- Separate CMake targets for CORE, LLAMA and WHISPER.
+- C ABI headers and wrappers for both engines.
+- Smoke tests for adapter linkage, model-load rejection, C API handle lifecycle, event polling, cancellation state, path traversal and SHA-256 mismatch.
 
-## Verification status
+## CI results before the C ABI update
 
-This report is intentionally a pre-CI report. The GitHub Actions matrix must pass before these adapters are considered compiled.
+At commit `027267686b89022a24a2512298bd89fc5e8aaaf7`:
+- CORE Ubuntu: passed.
+- CORE Windows: passed.
+- WHISPER Ubuntu: build passed; an outdated smoke-test assertion failed. It was corrected in the later test revision.
+- LLAMA Ubuntu: build/test passed in the refreshed run.
+- macOS CORE: queued/not yet executed.
 
-Expected jobs:
-- CORE on Ubuntu, Windows and macOS.
-- LLAMA adapter build and smoke test on Ubuntu.
-- WHISPER adapter build and smoke test on Ubuntu.
+## C ABI verification
 
-## Not verified by adapter smoke tests
+The C API wrappers and tests are added after the adapter-only run. Their build/test status must be read from the GitHub Actions run for the commit containing the C API files. The previous adapter-only success does not certify these new C ABI sources.
 
-- Loading a real user-installed GGUF or Whisper model.
-- Inference output, Russian language quality or timestamps on real audio.
-- Memory use, thermal throttling or low-latency performance on phones.
-- Flutter FFI, Flutter analyzer/tests and Android/iOS/Desktop application builds.
-- Full app-level OS network isolation.
+## Not verified
 
-The adapters do not download models. The source submodules are build-time dependencies only. A successful host build is not a physical-device release acceptance.
+- Flutter FFI Dart bindings and UI integration.
+- Real GGUF model loading, LLM inference quality and Russian dialogue quality.
+- Real Whisper model transcription and word/segment accuracy.
+- Android NDK, iOS/Xcode, Windows application, macOS app and Linux application packages.
+- RAM/thermal usage and inference latency on physical devices.
+- Full OS-level Local-only network isolation for the complete Flutter application.
+
+No model weights are committed or downloaded by the app. Models must be imported locally by the user. No face detection, face recognition or person identification is added.

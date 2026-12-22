@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ahd_local_ai VERSION 0.2.0 LANGUAGES C CXX)
+project(ahd_local_ai VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -76,10 +76,14 @@ elseif(AHD_ENGINE STREQUAL "LLAMA")
   set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 
   add_subdirectory("${AHD_LLAMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama.cpp" EXCLUDE_FROM_ALL)
-  add_library(ahd_llama_backend STATIC src/ahd_llama_backend.cpp)
+  add_library(ahd_llama_backend STATIC
+    src/ahd_llama_backend.cpp
+    src/ahd_llm_c_api.cpp
+  )
   target_include_directories(ahd_llama_backend PUBLIC include)
   target_link_libraries(ahd_llama_backend PUBLIC ahd_local_ai_core llama)
   target_compile_features(ahd_llama_backend PUBLIC cxx_std_17)
+  target_compile_definitions(ahd_llama_backend PRIVATE AHD_LOCAL_AI_BUILD=1)
   if(MSVC)
     target_compile_options(ahd_llama_backend PRIVATE /W4 /WX)
   else()
@@ -91,6 +95,10 @@ elseif(AHD_ENGINE STREQUAL "LLAMA")
     add_executable(ahd_llama_adapter_smoke tests/llama_adapter_smoke.cpp)
     target_link_libraries(ahd_llama_adapter_smoke PRIVATE ahd_llama_backend)
     add_test(NAME ahd_llama_adapter_smoke COMMAND ahd_llama_adapter_smoke)
+
+    add_executable(ahd_llama_c_api_smoke tests/llama_c_api_smoke.cpp)
+    target_link_libraries(ahd_llama_c_api_smoke PRIVATE ahd_llama_backend)
+    add_test(NAME ahd_llama_c_api_smoke COMMAND ahd_llama_c_api_smoke)
   endif()
 
 elseif(AHD_ENGINE STREQUAL "WHISPER")
@@ -118,10 +126,14 @@ elseif(AHD_ENGINE STREQUAL "WHISPER")
   set(GGML_SYCL OFF CACHE BOOL "" FORCE)
 
   add_subdirectory("${AHD_WHISPER_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/whisper.cpp" EXCLUDE_FROM_ALL)
-  add_library(ahd_whisper_engine STATIC src/ahd_whisper_engine.cpp)
+  add_library(ahd_whisper_engine STATIC
+    src/ahd_whisper_engine.cpp
+    src/ahd_whisper_c_api.cpp
+  )
   target_include_directories(ahd_whisper_engine PUBLIC include)
   target_link_libraries(ahd_whisper_engine PUBLIC ahd_local_ai_core whisper)
   target_compile_features(ahd_whisper_engine PUBLIC cxx_std_17)
+  target_compile_definitions(ahd_whisper_engine PRIVATE AHD_LOCAL_AI_BUILD=1)
   if(MSVC)
     target_compile_options(ahd_whisper_engine PRIVATE /W4 /WX)
   else()
@@ -133,6 +145,10 @@ elseif(AHD_ENGINE STREQUAL "WHISPER")
     add_executable(ahd_whisper_adapter_smoke tests/whisper_adapter_smoke.cpp)
     target_link_libraries(ahd_whisper_adapter_smoke PRIVATE ahd_whisper_engine)
     add_test(NAME ahd_whisper_adapter_smoke COMMAND ahd_whisper_adapter_smoke)
+
+    add_executable(ahd_whisper_c_api_smoke tests/whisper_c_api_smoke.cpp)
+    target_link_libraries(ahd_whisper_c_api_smoke PRIVATE ahd_whisper_engine)
+    add_test(NAME ahd_whisper_c_api_smoke COMMAND ahd_whisper_c_api_smoke)
   endif()
 
 else()

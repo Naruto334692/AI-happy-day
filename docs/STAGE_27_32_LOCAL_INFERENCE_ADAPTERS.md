@@ -1,21 +1,19 @@
-# AI Happy-day — Stage 27.32: local inference adapters
+# AI Happy-day — Stage 27.32: local inference adapters and C ABI
 
 ## Scope
 
-This stage adds the first concrete C++ adapters for the already pinned upstream inference libraries. It does not yet connect Flutter FFI or release platform binaries.
+This stage adds concrete C++ adapters for the pinned upstream inference libraries and a stable C ABI surface for future Dart FFI integration. It does not yet ship Flutter FFI bindings or platform application binaries.
 
 ## Pinned upstream sources
 
 - llama.cpp v1.2.0 — commit 7b923e60af99239b876f33c192b736623ab573cf
 - whisper.cpp v1.9.6 — commit 96ec4d9823e9d0211944172da35f9f29134af990
 
-Both are git submodules. They are fetched only during developer or CI builds. The app does not fetch dependencies or download models at runtime.
-
-The two engines are built through separate CMake configure directories because they carry their own ggml target graphs and versions.
+Both are git submodules and are fetched only during developer or CI builds. The app does not fetch dependencies or download model files at runtime. The two engines are built through separate CMake configure directories because they carry their own ggml target graphs and versions.
 
 ## LLM adapter
 
-The LlamaBackend uses the pinned C API to:
+The LlamaBackend uses the pinned llama.cpp C API to:
 
 - confine a relative model path to the app's private model directory;
 - reject absolute paths, path traversal and paths that resolve outside the private directory;
@@ -23,14 +21,15 @@ The LlamaBackend uses the pinned C API to:
 - recompute SHA-256 and compare it with the local model catalog digest;
 - load model and context on CPU;
 - tokenize and prefill prompts in bounded batches;
-- sample tokens and emit UTF-8 token pieces;
+- sample tokens, convert token pieces and emit complete UTF-8 sequences;
+- hold incomplete multi-byte UTF-8 token fragments until the following token arrives;
 - use the compute abort callback to observe cancellation.
 
 The model catalog/import flow remains responsible for recording the expected digest and license acceptance. Native model load rehashes the bytes before opening the model.
 
 ## Speech adapter
 
-The WhisperEngine uses the pinned Whisper C API to:
+The WhisperEngine uses the pinned whisper.cpp C API to:
 
 - confine model paths to the private model directory;
 - recompute and verify SHA-256 before loading;
@@ -42,9 +41,22 @@ The WhisperEngine uses the pinned Whisper C API to:
 
 No system speech-recognition service or remote transcription endpoint is used by these adapters.
 
+## C ABI for Flutter FFI
+
+- `ahd_llm_c_api.h` exposes opaque handles, local model loading, request start, event polling, cancellation, unload and destroy.
+- `ahd_whisper_c_api.h` exposes opaque handles, local speech-model loading, synchronous worker-isolate transcription, concurrent cancellation and segment retrieval.
+- All paths are UTF-8 and are bounded at the C boundary.
+- Model SHA-256 is required and revalidated by native code before every model load.
+- Error text is returned through a caller-provided bounded buffer; required byte counts include the NUL terminator.
+- The LLM poll operation does not remove an event if the caller's text buffer is too small. It reports the required size instead.
+- No C++ exception crosses an `extern "C"` boundary.
+- Whisper transcription is synchronous; a future Dart binding must call it from a worker isolate or native worker, never from the UI isolate.
+
+The native adapter targets are static libraries in this stage. Building shared platform code assets and the Dart FFI bindings is a following step.
+
 ## Build and verification
 
-The CI matrix builds CORE on Ubuntu, Windows and macOS, and separately builds LLAMA and WHISPER on Ubuntu. Each target has a no-model smoke test. These smoke tests verify ABI linkage and fail-closed behaviour when no model is installed; they do not prove inference quality.
+The CI matrix builds CORE on Ubuntu and Windows (macOS runner is pending), and separately builds LLAMA and WHISPER on Ubuntu. Each adapter has native and C ABI smoke tests. These smoke tests verify ABI linkage and fail-closed behaviour when no valid model is installed; they do not prove inference quality.
 
 Commands are documented in native/local_ai/README.md.
 
