@@ -10,6 +10,8 @@
 #  else
 #    define AHD_LOCAL_AI_API __declspec(dllimport)
 #  endif
+#elif defined(AHD_LOCAL_AI_SHARED) && (defined(__GNUC__) || defined(__clang__))
+#  define AHD_LOCAL_AI_API __attribute__((visibility("default")))
 #else
 #  define AHD_LOCAL_AI_API
 #endif
