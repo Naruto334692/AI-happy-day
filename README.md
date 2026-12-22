@@ -4,23 +4,23 @@
 
 ## GitHub snapshot
 
-Эта ветка содержит проверяемые native local-AI компоненты Stage 27.31.4, адаптеры Stage 27.32, FFI-пакет Stage 27.33, CI hardening Stage 27.34 и временный Android ARM64 build harness Stage 27.35:
+Эта ветка содержит проверяемые native local-AI компоненты Stage 27.31.4, адаптеры Stage 27.32, FFI-пакет Stage 27.33, CI hardening Stage 27.34 и Android ARM64 build harness Stage 27.35:
 
 - C++17 bounded event queue, cancellable generation worker and PCM validation.
 - llama.cpp v1.2.0 adapter source for local GGUF loading and token generation.
 - whisper.cpp v1.9.6 adapter source for local PCM transcription.
 - Local SHA-256 verification before model loading and private-directory path confinement.
 - C ABI and Dart FFI APIs for local text generation and speech transcription.
-- Linux x86_64 host FFI CI passed Stage 27.34.
-- Android ARM64 Flutter APK packaging check has been added; the first attempt exposed and fixed an unused-constant Clang warning. The corrected CI run is still in progress; Android packaging is not yet accepted.
+- Linux x86_64 FFI package tests and native symbol lookup passed.
+- Android ARM64 APK packaging passed; the APK contains both local-AI shared libraries and `libc++_shared.so`.
 
-Это supplemental native/FFI snapshot, а не полный Flutter-проект. FFI package и его native assets проверены на Linux x86_64, но ещё не подключены к экрану дневника или каталогу моделей. APK/IPA/Desktop release builds и Android ARM64/iOS device validation не завершены.
+Это supplemental native/FFI snapshot, а не полный Flutter-проект. FFI package и его native assets проверены на Linux x86_64 и Android ARM64 packaging, но ещё не подключены к экрану дневника или каталогу моделей. APK release, IPA/Desktop release builds и Android/iOS device inference validation не завершены.
 
 ## CI verification
 
-- [Flutter local-AI FFI — Stage 27.34 PASS](https://github.com/Naruto334692/AI-happy-day/actions/runs/51066888703): formatting, Dart analysis, 8 Dart tests, LLM/Whisper shared libraries and both CodeAsset symbols.
-- [Native host CI — Stage 27.34](https://github.com/Naruto334692/AI-happy-day/actions/runs/51066888708): CORE Ubuntu/Windows, LLAMA Ubuntu and WHISPER Ubuntu passed; macOS CORE remained queued at that run.
-- [Android ARM64 harness — latest retry](https://github.com/Naruto334692/AI-happy-day/actions/runs/51133944423): harness generation and dependency resolution passed on the preceding attempt; the corrected APK build is in progress.
+- [Flutter local-AI FFI — Stage 27.34/27.35 PASS](https://github.com/Naruto334692/AI-happy-day/actions/runs/51134450674): formatting, Dart analysis, 8 Dart tests, both shared libraries, native symbol lookup, Android ARM64 APK build and all three APK library-presence checks.
+- [Android ARM64 push build PASS](https://github.com/Naruto334692/AI-happy-day/actions/runs/51133944423): ARM64 APK and required libraries verified.
+- [Native host CI](https://github.com/Naruto334692/AI-happy-day/actions/runs/51134450459): CORE Ubuntu/Windows, LLAMA Ubuntu and WHISPER Ubuntu passed; macOS CORE has been re-run and remains queued.
 
 Detailed reports:
 - `docs/STAGE_27_33_FLUTTER_FFI.md`

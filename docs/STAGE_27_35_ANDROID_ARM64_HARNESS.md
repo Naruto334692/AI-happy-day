@@ -30,21 +30,29 @@ The first full Android ARM64 build attempt, run [51068878783](https://github.com
 
 The fix in commit `3cc12040ce7ae43e70fe339233450ba22304dbb7` removes the unused constant. The UTF-8 output assembler already owns replacement handling, so the removal does not change runtime behaviour.
 
-## Current status
+## Verification — passed
 
-Latest verification runs for the fix:
-- Push workflow: [51133944423](https://github.com/Naruto334692/AI-happy-day/actions/runs/51133944423)
-- Native host workflow: [51133944444](https://github.com/Naruto334692/AI-happy-day/actions/runs/51133944444)
+### Latest push workflow
 
-At the time of this report update:
-- Flutter harness generation succeeded.
-- Android harness dependency resolution succeeded.
-- Android ARM64 APK build is running again after the Clang fix.
-- Linux x64 package formatting and Dart analysis passed on the updated commit; Dart/native asset tests are still running.
-- The APK library-presence verification has not started yet.
-- CORE / Ubuntu has passed in the native host run. Windows, LLAMA and WHISPER jobs are still running; macOS CORE remains queued.
+[Run 51133944423](https://github.com/Naruto334692/AI-happy-day/actions/runs/51133944423) — **success** on commit `3cc12040ce7ae43e70fe339233450ba22304dbb7`.
 
-Therefore Stage 27.35 is **implemented, with the first build failure diagnosed and corrected, but not yet verified**. No Android APK packaging pass is claimed until the latest job completes and the three library checks succeed.
+- The temporary Flutter Android harness was generated successfully.
+- Android harness dependencies resolved successfully.
+- `flutter build apk --debug --target-platform android-arm64` completed successfully.
+- APK inspection confirmed all three required files:
+  - `lib/arm64-v8a/libahd_llama_backend.so`
+  - `lib/arm64-v8a/libahd_whisper_engine.so`
+  - `lib/arm64-v8a/libc++_shared.so`
+
+The log reports: `Android ARM64 APK contains both local-AI libraries and libc++_shared.so`.
+
+### Latest pull-request workflow
+
+[Run 51134450674](https://github.com/Naruto334692/AI-happy-day/actions/runs/51134450674) — **success** on documentation-updated PR head `142ae478257ddae972dda3972eb5409ff32c85c8`.
+
+Both jobs passed:
+- `dart-and-native-assets`: formatting, Dart analysis, package tests, Linux x64 native shared-library builds, CodeAsset resolution and native FFI symbol lookup.
+- `android-arm64-package`: ARM64 APK build and APK library-presence verification.
 
 ## Scope limits
 
@@ -57,4 +65,6 @@ Therefore Stage 27.35 is **implemented, with the first build failure diagnosed a
 
 ## Acceptance
 
-Stage 27.35 may be accepted only when the latest Android ARM64 workflow exits successfully and the APK contains both local-AI libraries plus `libc++_shared.so`. Physical-device inference remains a separate acceptance item.
+**CI packaging acceptance: PASS.** Android ARM64 APK successfully contains both local-AI shared libraries and the C++ runtime.
+
+**Physical-device acceptance: OPEN.** Install/run, model loading, transcription/generation, memory pressure, device thermals and latency still require a real Android phone.
