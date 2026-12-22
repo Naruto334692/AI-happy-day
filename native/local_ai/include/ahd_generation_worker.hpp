@@ -66,6 +66,7 @@ private:
     std::shared_ptr<ITextBackend> backend_;
     BoundedEventQueue queue_;
     mutable std::mutex lifecycle_mutex_;
+    mutable std::mutex request_state_mutex_;
     std::thread worker_;
     std::atomic_bool cancelled_{false};
     std::atomic_bool running_{false};

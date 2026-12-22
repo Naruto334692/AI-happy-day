@@ -30,18 +30,22 @@ StartResult GenerationWorker::start(const std::uint64_t request_id,
 
     std::lock_guard<std::mutex> lock(lifecycle_mutex_);
     if (running_.load(std::memory_order_acquire)) return StartResult::busy;
-    if (!backend_ || !backend_->is_loaded()) return StartResult::backend_unavailable;
-    if (!queue_.empty()) return StartResult::events_pending;
-
     if (worker_.joinable()) worker_.join();
-    cancelled_.store(false, std::memory_order_release);
-    active_request_.store(request_id, std::memory_order_release);
-    running_.store(true, std::memory_order_release);
+    if (!queue_.empty()) return StartResult::events_pending;
+    if (!backend_ || !backend_->is_loaded()) return StartResult::backend_unavailable;
+
+    {
+        std::lock_guard<std::mutex> state_lock(request_state_mutex_);
+        cancelled_.store(false, std::memory_order_release);
+        active_request_.store(request_id, std::memory_order_release);
+        running_.store(true, std::memory_order_release);
+    }
 
     try {
         worker_ = std::thread(&GenerationWorker::run, this, request_id,
                               std::move(prompt), max_tokens);
     } catch (...) {
+        std::lock_guard<std::mutex> state_lock(request_state_mutex_);
         running_.store(false, std::memory_order_release);
         active_request_.store(0, std::memory_order_release);
         return StartResult::backend_unavailable;
@@ -64,7 +68,17 @@ void GenerationWorker::run(const std::uint64_t request_id,
         const bool succeeded = backend_->generate(
             prompt, max_tokens, cancelled_, emit, error_message);
 
-        if (cancelled_.load(std::memory_order_acquire)) {
+        bool was_cancelled = false;
+        {
+            // Serialize the terminal-state decision with cancel(). Once this
+            // block marks the request idle, a late cancel must return false.
+            std::lock_guard<std::mutex> state_lock(request_state_mutex_);
+            was_cancelled = cancelled_.load(std::memory_order_acquire);
+            active_request_.store(0, std::memory_order_release);
+            running_.store(false, std::memory_order_release);
+        }
+
+        if (was_cancelled) {
             queue_.push_terminal(Event{request_id, EventType::cancelled, {}, 0});
         } else if (succeeded) {
             queue_.push_terminal(Event{request_id, EventType::complete, {}, 0});
@@ -83,16 +97,22 @@ void GenerationWorker::run(const std::uint64_t request_id,
                                    "unknown native error", 3});
     }
 
-    active_request_.store(0, std::memory_order_release);
-    running_.store(false, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> state_lock(request_state_mutex_);
+        active_request_.store(0, std::memory_order_release);
+        running_.store(false, std::memory_order_release);
+    }
 }
 
 bool GenerationWorker::cancel(const std::uint64_t request_id) noexcept {
-    if (!running_.load(std::memory_order_acquire) ||
-        active_request_.load(std::memory_order_acquire) != request_id) {
-        return false;
+    {
+        std::lock_guard<std::mutex> state_lock(request_state_mutex_);
+        if (!running_.load(std::memory_order_acquire) ||
+            active_request_.load(std::memory_order_acquire) != request_id) {
+            return false;
+        }
+        cancelled_.store(true, std::memory_order_release);
     }
-    cancelled_.store(true, std::memory_order_release);
     queue_.notify_waiters();
     return true;
 }
@@ -106,10 +126,8 @@ PopResult GenerationWorker::poll(const std::uint64_t request_id,
 
 void GenerationWorker::unload() noexcept {
     std::lock_guard<std::mutex> lock(lifecycle_mutex_);
-    if (running_.load(std::memory_order_acquire)) {
-        cancelled_.store(true, std::memory_order_release);
-        queue_.notify_waiters();
-    }
+    const auto request_id = active_request_.load(std::memory_order_acquire);
+    if (request_id != 0) cancel(request_id);
     if (worker_.joinable()) worker_.join();
     if (backend_) backend_->unload();
     active_request_.store(0, std::memory_order_release);

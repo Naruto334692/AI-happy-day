@@ -3,13 +3,16 @@
 #include "ahd_generation_worker.hpp"
 
 #include <atomic>
+#include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -134,6 +137,7 @@ void test_worker_generates_chunks_and_completes() {
     }
     CHECK(joined == "Привет, мир!");
     CHECK(complete);
+    CHECK(!worker.cancel(101));  // A late cancel cannot rewrite a completed request.
 }
 
 void test_worker_cancel_and_reject_concurrent_job() {
