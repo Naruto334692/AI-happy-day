@@ -9,11 +9,7 @@ import 'llm_bindings.dart';
 import 'model_spec.dart';
 import 'native_status.dart';
 
-enum LocalAiGenerationEventType {
-  text,
-  complete,
-  cancelled,
-}
+enum LocalAiGenerationEventType { text, complete, cancelled }
 
 class LocalAiGenerationEvent {
   const LocalAiGenerationEvent(this.type, {this.text = ''});
@@ -93,7 +89,9 @@ class LocalAiTextRuntime {
     _ensureUsable();
     final handle = _handle!;
     if (_broken) {
-      throw StateError('Text runtime is unavailable after a failed cancellation.');
+      throw StateError(
+        'Text runtime is unavailable after a failed cancellation.',
+      );
     }
     if (_activeRequestId != null) {
       throw StateError('Only one generation request can run at a time.');
@@ -282,7 +280,10 @@ _LlmPollResult? _pollLlm(Pointer<Void> handle, int requestId) {
       );
     }
 
-    checkNativeStatus(status, message: 'Could not read local generation event.');
+    checkNativeStatus(
+      status,
+      message: 'Could not read local generation event.',
+    );
     return _LlmPollResult(
       eventType.value,
       buffer.cast<Utf8>().toDartString(),
@@ -314,8 +315,9 @@ _LlmPollResult? _pollLlm(Pointer<Void> handle, int requestId) {
     handle = outHandle.value;
     if (status == LocalAiStatus.ok.code) {
       final rootNative = root.toNativeUtf8(allocator: calloc).cast<Char>();
-      final pathNative =
-          relativePath.toNativeUtf8(allocator: calloc).cast<Char>();
+      final pathNative = relativePath
+          .toNativeUtf8(allocator: calloc)
+          .cast<Char>();
       final shaNative = sha256.toNativeUtf8(allocator: calloc).cast<Char>();
       try {
         status = ahdLlmLoadModel(

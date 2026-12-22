@@ -26,10 +26,7 @@ external int ahdLlmCreate(Pointer<Pointer<Void>> outHandle);
     UintPtr,
     Pointer<UintPtr>,
   )
->(
-  symbol: 'ahd_llm_load_model',
-  assetId: _assetId,
-)
+>(symbol: 'ahd_llm_load_model', assetId: _assetId)
 external int ahdLlmLoadModel(
   Pointer<Void> handle,
   Pointer<Char> privateModelRoot,
@@ -42,15 +39,7 @@ external int ahdLlmLoadModel(
   Pointer<UintPtr> errorRequiredBytes,
 );
 
-@Native<
-  Int32 Function(
-    Pointer<Void>,
-    Uint64,
-    Pointer<Char>,
-    UintPtr,
-    Uint32,
-  )
->(
+@Native<Int32 Function(Pointer<Void>, Uint64, Pointer<Char>, UintPtr, Uint32)>(
   symbol: 'ahd_llm_start',
   assetId: _assetId,
 )
@@ -72,10 +61,7 @@ external int ahdLlmStart(
     Pointer<Int32>,
     Pointer<Int32>,
   )
->(
-  symbol: 'ahd_llm_poll',
-  assetId: _assetId,
-)
+>(symbol: 'ahd_llm_poll', assetId: _assetId)
 external int ahdLlmPoll(
   Pointer<Void> handle,
   int requestId,

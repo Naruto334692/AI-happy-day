@@ -46,8 +46,7 @@ Future<void> _buildEngine({
   required String installDirectory,
   required String dartAssetName,
 }) async {
-  final installPath =
-      '${input.outputDirectory.toFilePath()}/$installDirectory';
+  final installPath = '${input.outputDirectory.toFilePath()}/$installDirectory';
 
   final builder = CMakeBuilder.create(
     name: targetName,

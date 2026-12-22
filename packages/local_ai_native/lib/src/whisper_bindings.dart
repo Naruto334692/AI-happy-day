@@ -25,10 +25,7 @@ external int ahdWhisperCreate(Pointer<Pointer<Void>> outHandle);
     UintPtr,
     Pointer<UintPtr>,
   )
->(
-  symbol: 'ahd_whisper_load_model',
-  assetId: _assetId,
-)
+>(symbol: 'ahd_whisper_load_model', assetId: _assetId)
 external int ahdWhisperLoadModel(
   Pointer<Void> handle,
   Pointer<Char> privateModelRoot,
@@ -52,10 +49,7 @@ external int ahdWhisperLoadModel(
     UintPtr,
     Pointer<UintPtr>,
   )
->(
-  symbol: 'ahd_whisper_transcribe',
-  assetId: _assetId,
-)
+>(symbol: 'ahd_whisper_transcribe', assetId: _assetId)
 external int ahdWhisperTranscribe(
   Pointer<Void> handle,
   Pointer<Float> pcmSamples,
@@ -93,10 +87,7 @@ external int ahdWhisperSegmentCount(
     Pointer<Int64>,
     Pointer<Int64>,
   )
->(
-  symbol: 'ahd_whisper_get_segment',
-  assetId: _assetId,
-)
+>(symbol: 'ahd_whisper_get_segment', assetId: _assetId)
 external int ahdWhisperGetSegment(
   Pointer<Void> handle,
   int index,

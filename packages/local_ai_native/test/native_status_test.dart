@@ -19,7 +19,11 @@ void main() {
         () => checkNativeStatus(3, message: 'model missing'),
         throwsA(
           isA<LocalAiException>()
-              .having((error) => error.status, 'status', LocalAiStatus.modelNotFound)
+              .having(
+                (error) => error.status,
+                'status',
+                LocalAiStatus.modelNotFound,
+              )
               .having((error) => error.message, 'message', 'model missing'),
         ),
       );
@@ -30,7 +34,8 @@ void main() {
     const valid = LocalModelFile(
       privateRoot: '/private/app/models',
       relativePath: 'text/model.gguf',
-      sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      sha256:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
 
     test('accepts a private relative model path and SHA-256', () {
@@ -42,7 +47,8 @@ void main() {
         () => const LocalModelFile(
           privateRoot: '/private/app/models',
           relativePath: '/tmp/model.gguf',
-          sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          sha256:
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         ).validate(),
         throwsArgumentError,
       );
@@ -53,7 +59,8 @@ void main() {
         () => const LocalModelFile(
           privateRoot: '/private/app/models',
           relativePath: '../outside/model.gguf',
-          sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          sha256:
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         ).validate(),
         throwsArgumentError,
       );

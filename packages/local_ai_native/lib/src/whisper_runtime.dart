@@ -35,10 +35,7 @@ class LocalAiSpeechRuntime {
     return value == nullptr ? 'unknown' : value.cast<Utf8>().toDartString();
   }
 
-  Future<void> loadModel(
-    LocalModelFile model, {
-    int threadCount = 4,
-  }) async {
+  Future<void> loadModel(LocalModelFile model, {int threadCount = 4}) async {
     _ensureNotDisposed();
     if (_handle != null || _loading) {
       throw StateError('A speech model is already loaded or loading.');
@@ -65,7 +62,9 @@ class LocalAiSpeechRuntime {
       final handle = Pointer<Void>.fromAddress(result.$1);
       if (_disposed) {
         await Isolate.run(() => _disposeWhisperInWorker(handle.address));
-        throw StateError('Runtime was disposed while the speech model was loading.');
+        throw StateError(
+          'Runtime was disposed while the speech model was loading.',
+        );
       }
       _handle = handle;
     } finally {
@@ -136,7 +135,10 @@ class LocalAiSpeechRuntime {
     final status = ahdWhisperCancel(handle);
     if (status != LocalAiStatus.ok.code &&
         status != LocalAiStatus.invalidState.code) {
-      checkNativeStatus(status, message: 'Could not cancel speech transcription.');
+      checkNativeStatus(
+        status,
+        message: 'Could not cancel speech transcription.',
+      );
     }
   }
 
@@ -185,8 +187,9 @@ class LocalAiSpeechRuntime {
     handle = outHandle.value;
     if (status == LocalAiStatus.ok.code) {
       final rootNative = root.toNativeUtf8(allocator: calloc).cast<Char>();
-      final pathNative =
-          relativePath.toNativeUtf8(allocator: calloc).cast<Char>();
+      final pathNative = relativePath
+          .toNativeUtf8(allocator: calloc)
+          .cast<Char>();
       final shaNative = sha256.toNativeUtf8(allocator: calloc).cast<Char>();
       try {
         status = ahdWhisperLoadModel(
@@ -239,8 +242,7 @@ List<Map<String, Object>> _transcribeWhisperInWorker(
     sampleCount,
   );
   final pcm = calloc<Float>(sampleCount);
-  final languageNative =
-      language.toNativeUtf8(allocator: calloc).cast<Char>();
+  final languageNative = language.toNativeUtf8(allocator: calloc).cast<Char>();
   final error = calloc<Char>(4096);
   final required = calloc<UintPtr>();
   final segmentCount = calloc<UintPtr>();
