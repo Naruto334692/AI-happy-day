@@ -10,6 +10,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -165,6 +166,44 @@ void test_worker_cancel_and_reject_concurrent_job() {
     CHECK(!worker.cancel(999));
 }
 
+class ThrowingBackend final : public ITextBackend {
+public:
+    bool is_loaded() const noexcept override { return true; }
+    bool generate(const std::string_view,
+                  const std::uint32_t,
+                  const std::atomic_bool&,
+                  const std::function<bool(std::string_view)>&,
+                  std::string&) override {
+        throw std::runtime_error("intentional backend failure");
+    }
+    void unload() noexcept override {}
+};
+
+void test_worker_exception_reports_error() {
+    auto backend = std::make_shared<ThrowingBackend>();
+    GenerationWorker worker(backend);
+    CHECK(worker.start(303, "prompt", 32) == StartResult::started);
+
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (worker.running() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(!worker.running());
+
+    Event out;
+    std::size_t required = 0;
+    bool got_error = false;
+    while (worker.poll(303, 2048, out, required) == PopResult::event) {
+        if (out.type == EventType::error) {
+            got_error = true;
+            CHECK(out.payload == "intentional backend failure");
+            CHECK(out.error_code == 2);
+        }
+    }
+    CHECK(got_error);
+    CHECK(!worker.cancel(303));
+}
+
 void test_worker_input_limits_and_backend_state() {
     auto backend = std::make_shared<FakeBackend>(std::vector<std::string>{"ok"});
     GenerationWorker worker(backend);
@@ -209,8 +248,9 @@ int main() {
     test_terminal_event_has_priority();
     test_worker_generates_chunks_and_completes();
     test_worker_cancel_and_reject_concurrent_job();
+    test_worker_exception_reports_error();
     test_worker_input_limits_and_backend_state();
     test_audio_pcm_contract();
-    std::cout << "native_ai_core_tests: 7 test groups passed\n";
+    std::cout << "native_ai_core_tests: 8 test groups passed\n";
     return 0;
 }

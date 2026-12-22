@@ -56,8 +56,11 @@ StartResult GenerationWorker::start(const std::uint64_t request_id,
 void GenerationWorker::run(const std::uint64_t request_id,
                            std::string prompt,
                            const std::uint32_t max_tokens) noexcept {
+    bool succeeded = false;
+    std::int32_t error_code = 0;
+    std::string error_message;
+
     try {
-        std::string error_message;
         const auto emit = [&](const std::string_view text) {
             if (cancelled_.load(std::memory_order_acquire)) return false;
             if (text.empty()) return true;
@@ -65,42 +68,38 @@ void GenerationWorker::run(const std::uint64_t request_id,
             return queue_.push(std::move(event), cancelled_);
         };
 
-        const bool succeeded = backend_->generate(
+        succeeded = backend_->generate(
             prompt, max_tokens, cancelled_, emit, error_message);
-
-        bool was_cancelled = false;
-        {
-            // Serialize the terminal-state decision with cancel(). Once this
-            // block marks the request idle, a late cancel must return false.
-            std::lock_guard<std::mutex> state_lock(request_state_mutex_);
-            was_cancelled = cancelled_.load(std::memory_order_acquire);
-            active_request_.store(0, std::memory_order_release);
-            running_.store(false, std::memory_order_release);
-        }
-
-        if (was_cancelled) {
-            queue_.push_terminal(Event{request_id, EventType::cancelled, {}, 0});
-        } else if (succeeded) {
-            queue_.push_terminal(Event{request_id, EventType::complete, {}, 0});
-        } else {
-            if (error_message.size() > 1024) error_message.resize(1024);
-            queue_.push_terminal(Event{request_id, EventType::error,
-                                       std::move(error_message), 1});
+        if (!succeeded && error_message.empty()) {
+            error_message = "generation stopped without a backend error";
+            error_code = 1;
         }
     } catch (const std::exception& error) {
-        std::string message(error.what());
-        if (message.size() > 1024) message.resize(1024);
-        queue_.push_terminal(Event{request_id, EventType::error,
-                                   std::move(message), 2});
+        error_message = error.what();
+        error_code = 2;
     } catch (...) {
-        queue_.push_terminal(Event{request_id, EventType::error,
-                                   "unknown native error", 3});
+        error_message = "unknown native error";
+        error_code = 3;
     }
 
+    // Serialize the terminal-state decision with cancel(). This also covers
+    // exception paths: cancellation cannot race an already-selected error.
+    bool was_cancelled = false;
     {
         std::lock_guard<std::mutex> state_lock(request_state_mutex_);
+        was_cancelled = cancelled_.load(std::memory_order_acquire);
         active_request_.store(0, std::memory_order_release);
         running_.store(false, std::memory_order_release);
+    }
+
+    if (was_cancelled) {
+        queue_.push_terminal(Event{request_id, EventType::cancelled, {}, 0});
+    } else if (succeeded) {
+        queue_.push_terminal(Event{request_id, EventType::complete, {}, 0});
+    } else {
+        if (error_message.size() > 1024) error_message.resize(1024);
+        queue_.push_terminal(Event{request_id, EventType::error,
+                                   std::move(error_message), error_code});
     }
 }
 
