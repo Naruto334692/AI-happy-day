@@ -52,11 +52,6 @@ jobs:
         working-directory: packages/local_ai_native
         run: dart format --output=none --set-exit-if-changed .
 
-      - name: Debug canonical model importer test formatting
-        if: always()
-        working-directory: packages/local_ai_native
-        run: dart format --output=show test/model_importer_test.dart
-
       - name: Analyze Dart package
         working-directory: packages/local_ai_native
         run: dart analyze
