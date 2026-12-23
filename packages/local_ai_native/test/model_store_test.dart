@@ -101,74 +101,80 @@ void main() {
     );
   });
 
-  test('failed catalog registration cleans only the newly imported file',
-      () async {
-    await privateModels.create(recursive: true);
-    await File(
-      p.join(privateModels.path, 'catalog.json'),
-    ).writeAsString('{invalid');
-
-    final source = await createSource('orphan.gguf', [2, 4, 6]);
-
-    await expectLater(
-      store.importModel(
-        source: source,
-        modelId: 'orphan-model',
-        kind: LocalModelKind.text,
-      ),
-      throwsA(isA<ModelCatalogException>()),
-    );
-
-    expect(
+  test(
+    'failed catalog registration cleans only the newly imported file',
+    () async {
+      await privateModels.create(recursive: true);
       await File(
-        p.join(privateModels.path, 'text', 'orphan-model.gguf'),
-      ).exists(),
-      isFalse,
-    );
-    final textDirectory = Directory(p.join(privateModels.path, 'text'));
-    final remaining = await textDirectory.list().toList();
-    expect(remaining, isEmpty);
-  });
+        p.join(privateModels.path, 'catalog.json'),
+      ).writeAsString('{invalid');
 
-  test('cancelled imports do not create catalog entries or model files',
-      () async {
-    final source = await createSource(
-      'cancel.gguf',
-      List<int>.filled(64 * 1024, 11),
-    );
+      final source = await createSource('orphan.gguf', [2, 4, 6]);
 
-    await expectLater(
-      store.importModel(
+      await expectLater(
+        store.importModel(
+          source: source,
+          modelId: 'orphan-model',
+          kind: LocalModelKind.text,
+        ),
+        throwsA(isA<ModelCatalogException>()),
+      );
+
+      expect(
+        await File(
+          p.join(privateModels.path, 'text', 'orphan-model.gguf'),
+        ).exists(),
+        isFalse,
+      );
+      final textDirectory = Directory(p.join(privateModels.path, 'text'));
+      final remaining = await textDirectory.list().toList();
+      expect(remaining, isEmpty);
+    },
+  );
+
+  test(
+    'cancelled imports do not create catalog entries or model files',
+    () async {
+      final source = await createSource(
+        'cancel.gguf',
+        List<int>.filled(64 * 1024, 11),
+      );
+
+      await expectLater(
+        store.importModel(
+          source: source,
+          modelId: 'cancel-model',
+          kind: LocalModelKind.text,
+          isCancelled: () => true,
+        ),
+        throwsA(isA<ModelImportException>()),
+      );
+
+      expect(await store.listModels(), isEmpty);
+      final textDirectory = Directory(p.join(privateModels.path, 'text'));
+      expect(await textDirectory.list().toList(), isEmpty);
+    },
+  );
+
+  test(
+    'reports progress while importing without changing source bytes',
+    () async {
+      final bytes = List<int>.generate(8192, (index) => index % 251);
+      final source = await createSource('progress.gguf', bytes);
+      final progress = <int>[];
+
+      await store.importModel(
         source: source,
-        modelId: 'cancel-model',
+        modelId: 'progress-model',
         kind: LocalModelKind.text,
-        isCancelled: () => true,
-      ),
-      throwsA(isA<ModelImportException>()),
-    );
+        onProgress: (copied, total) {
+          expect(copied, lessThanOrEqualTo(total));
+          progress.add(copied);
+        },
+      );
 
-    expect(await store.listModels(), isEmpty);
-    final textDirectory = Directory(p.join(privateModels.path, 'text'));
-    expect(await textDirectory.list().toList(), isEmpty);
-  });
-
-  test('reports progress while importing without changing source bytes',
-      () async {
-    final bytes = List<int>.generate(8192, (index) => index % 251);
-    final source = await createSource('progress.gguf', bytes);
-    final progress = <int>[];
-
-    await store.importModel(
-      source: source,
-      modelId: 'progress-model',
-      kind: LocalModelKind.text,
-      onProgress: (copied, total) {
-        expect(copied, lessThanOrEqualTo(total));
-        progress.add(copied);
-      },
-    );
-
-    expect(progress, isNotEmpty);
-    expect(await source.readAsBytes(), bytes);
-  });
+      expect(progress, isNotEmpty);
+      expect(await source.readAsBytes(), bytes);
+    },
+  );
 }
