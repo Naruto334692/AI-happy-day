@@ -229,10 +229,7 @@ void main() {
   });
 
   test('serializes writes from separate catalog instances', () async {
-    final first = await createImported(
-      modelId: 'first-model',
-      bytes: [1, 2],
-    );
+    final first = await createImported(modelId: 'first-model', bytes: [1, 2]);
     final second = await createImported(
       modelId: 'second-model',
       bytes: [3, 4, 5],
@@ -254,10 +251,10 @@ void main() {
       ),
     ]);
 
-    expect(
-      (await catalog.list()).map((entry) => entry.modelId).toSet(),
-      {'first-model', 'second-model'},
-    );
+    expect((await catalog.list()).map((entry) => entry.modelId).toSet(), {
+      'first-model',
+      'second-model',
+    });
   });
 
   test('rejects catalog manifests larger than 2 MiB', () async {
@@ -266,10 +263,7 @@ void main() {
       p.join(privateModels.path, 'catalog.json'),
     ).writeAsBytes(List<int>.filled(2 * 1024 * 1024 + 1, 0));
 
-    await expectLater(
-      catalog.list(),
-      throwsA(isA<ModelCatalogException>()),
-    );
+    await expectLater(catalog.list(), throwsA(isA<ModelCatalogException>()));
   });
 
   test('rejects model identifiers with path traversal', () async {
