@@ -41,6 +41,32 @@ Text models are stored as `text/<modelId>.gguf`; Whisper weights as `speech/<mod
 
 The importer does not grant itself file-picker permissions, enumerate device storage or discover files outside the path supplied by the user.
 
+## Persist the local model catalog
+
+Keep imported model metadata in the same app-private model directory. The catalog
+stores only model ID, type, relative path, byte count, SHA-256 and import time;
+it does not copy, remove, or upload model weights.
+
+~~~dart
+final catalog = LocalModelCatalog(
+  appPrivateModelDirectory: appPrivateModelDirectory,
+);
+await catalog.register(
+  modelId: 'diary-local-llm',
+  kind: LocalModelKind.text,
+  imported: imported,
+);
+
+// On the next app launch, create a new catalog instance and restore the list.
+final savedModels = await LocalModelCatalog(
+  appPrivateModelDirectory: appPrivateModelDirectory,
+).list();
+~~~
+
+forget(modelId) removes metadata only; it deliberately leaves the model file
+untouched. isAvailable(modelId) checks that the stored file still exists and
+has the recorded size. The native runtime rechecks SHA-256 before loading.
+
 ## Load and generate text
 
 ```dart
