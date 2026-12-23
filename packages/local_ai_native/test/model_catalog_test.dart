@@ -229,6 +229,6 @@ void main() {
   });
 
   test('rejects model identifiers with path traversal', () async {
-    await expectLater(catalog.find('../outside'), throwsArgumentError);
+    expect(() => catalog.find('../outside'), throwsArgumentError);
   });
 }
