@@ -84,6 +84,36 @@ void main() {
       ),
       throwsA(isA<ModelImportException>()),
     );
+
+    final imported = File(p.join(privateModels.path, 'text', 'no-overwrite.gguf'));
+    expect(await imported.readAsBytes(), [1, 2, 3]);
+    final remaining = await Directory(p.join(privateModels.path, 'text')).list().toList();
+    expect(remaining.map((entity) => p.basename(entity.path)), ['no-overwrite.gguf']);
+  });
+
+  test('serializes concurrent imports with the same model identifier', () async {
+    final source = File(p.join(sandbox.path, 'concurrent.gguf'));
+    await source.writeAsBytes(List<int>.filled(256 * 1024, 17));
+
+    Future<Object> attemptImport() async {
+      try {
+        return await importer.importFile(
+          source: source,
+          modelId: 'single-writer',
+          kind: LocalModelKind.text,
+        );
+      } catch (error) {
+        return error;
+      }
+    }
+
+    final results = await Future.wait([attemptImport(), attemptImport()]);
+    expect(results.whereType<ImportedLocalModel>(), hasLength(1));
+    expect(results.whereType<ModelImportException>(), hasLength(1));
+
+    final modelDirectory = Directory(p.join(privateModels.path, 'text'));
+    final remaining = await modelDirectory.list().toList();
+    expect(remaining.map((entity) => p.basename(entity.path)), ['single-writer.gguf']);
   });
 
   test('rejects a model identifier containing path traversal', () async {
