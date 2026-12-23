@@ -47,6 +47,9 @@ class ModelCatalogEntry {
 /// The catalog is local-only. It has no network client and never copies,
 /// downloads, or deletes model weights.
 class LocalModelCatalog {
+  static const int _maxManifestBytes = 2 * 1024 * 1024;
+  static final Map<String, Future<void>> _directoryTails = {};
+
   LocalModelCatalog({
     required Directory appPrivateModelDirectory,
     this.maxEntries = 128,
@@ -58,7 +61,6 @@ class LocalModelCatalog {
 
   final Directory _appPrivateModelDirectory;
   final int maxEntries;
-  Future<void> _tail = Future<void>.value();
 
   Future<List<ModelCatalogEntry>> list() {
     return _runExclusive(() async {
@@ -204,14 +206,22 @@ class LocalModelCatalog {
   }
 
   Future<T> _runExclusive<T>(Future<T> Function() operation) async {
-    final previous = _tail;
+    // Resolve the canonical directory before acquiring the shared in-isolate
+    // queue so separate catalog instances for the same folder cannot overwrite
+    // each other's manifest updates.
+    final key = await _resolvePrivateRoot();
+    final previous = _directoryTails[key] ?? Future<void>.value();
     final release = Completer<void>();
-    _tail = release.future;
+    final next = release.future;
+    _directoryTails[key] = next;
     await previous;
     try {
       return await operation();
     } finally {
       release.complete();
+      if (identical(_directoryTails[key], next)) {
+        _directoryTails.remove(key);
+      }
     }
   }
 
@@ -240,6 +250,13 @@ class LocalModelCatalog {
     if (manifestType != FileSystemEntityType.file) {
       throw const ModelCatalogException(
         'The catalog manifest is not a regular file.',
+      );
+    }
+
+    final manifestSize = await manifest.length();
+    if (manifestSize > _maxManifestBytes) {
+      throw const ModelCatalogException(
+        'The local model catalog manifest exceeds the size limit.',
       );
     }
 
@@ -376,6 +393,16 @@ class LocalModelCatalog {
       );
     }
 
+    final serialized = const JsonEncoder.withIndent('  ').convert({
+      'schemaVersion': 1,
+      'entries': entries.map((entry) => entry.toJson()).toList(),
+    });
+    if (utf8.encode(serialized).length > _maxManifestBytes) {
+      throw const ModelCatalogException(
+        'The local model catalog would exceed the size limit.',
+      );
+    }
+
     final suffix = Random.secure().nextInt(0x7fffffff).toRadixString(16);
     final temporary = File(p.join(root, '.catalog-$suffix.tmp'));
     IOSink? sink;
@@ -383,12 +410,7 @@ class LocalModelCatalog {
     try {
       await temporary.create(exclusive: true);
       sink = temporary.openWrite();
-      sink.write(
-        const JsonEncoder.withIndent('  ').convert({
-          'schemaVersion': 1,
-          'entries': entries.map((entry) => entry.toJson()).toList(),
-        }),
-      );
+      sink.write(serialized);
       await sink.flush();
       await sink.close();
       closed = true;

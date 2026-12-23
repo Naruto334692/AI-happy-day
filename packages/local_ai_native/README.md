@@ -66,6 +66,8 @@ final savedModels = await LocalModelCatalog(
 forget(modelId) removes metadata only; it deliberately leaves the model file
 untouched. isAvailable(modelId) checks that the stored file still exists and
 has the recorded size. The native runtime rechecks SHA-256 before loading.
+Catalog operations are serialized across instances sharing the same canonical
+folder in one Dart isolate. The JSON manifest is capped at 2 MiB on read and write.
 
 ## Load and generate text
 

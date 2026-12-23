@@ -7,13 +7,14 @@ Date: 2026-12-23
 - Added LocalModelCatalog backed by catalog.json in the app-private model directory.
 - Persists model ID, text/speech kind, relative path, SHA-256, byte size and UTC import time.
 - Restores metadata after constructing a new catalog instance (application restart scenario).
-- Serializes concurrent catalog operations within one catalog instance.
+- Serializes catalog operations across instances sharing the same canonical directory within one Dart isolate.
+- Caps the manifest at 2 MiB before decoding and before writing, preventing oversized/corrupt metadata from causing unbounded reads.
 - Writes a temporary manifest and renames it into place; failed writes clean up the temporary file.
 - Validates schema version, duplicate IDs, safe model paths, checksum shape, size and timestamps.
 - Rejects symbolic-link/non-file manifests and model files outside the private root.
 - isAvailable checks file presence and recorded size; native runtime independently verifies SHA-256 before model loading.
 - forget removes metadata only and never deletes model weights.
-- Added tests for persistence, ordering, lookup, metadata-only removal, duplicates, size mismatch, root/path mismatch, corrupted manifests and missing files.
+- Added tests for persistence, ordering, lookup, metadata-only removal, duplicates, size mismatch, root/path mismatch, corrupted/oversized manifests, missing files and concurrent writes from separate catalog instances.
 
 ## Files
 
