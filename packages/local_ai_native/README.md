@@ -69,6 +69,34 @@ has the recorded size. The native runtime rechecks SHA-256 before loading.
 Catalog operations are serialized across instances sharing the same canonical
 folder in one Dart isolate. The JSON manifest is capped at 2 MiB on read and write.
 
+## Import and catalog through one store
+
+Use LocalModelStore when the UI needs a single operation that copies a
+user-selected local file and registers its metadata. It returns the catalog
+entry after both operations succeed.
+
+~~~dart
+final store = LocalModelStore(
+  appPrivateModelDirectory: appPrivateModelDirectory,
+);
+
+final entry = await store.importModel(
+  source: selectedFile,
+  modelId: 'diary-local-llm',
+  kind: LocalModelKind.text,
+  onProgress: (copied, total) {
+    // Update local-only progress UI.
+  },
+);
+
+final models = await store.listModels();
+final available = await store.isAvailable(entry.modelId);
+~~~
+
+If catalog registration fails, the store removes the newly imported model only
+after rechecking its path, size and SHA-256. forgetModel removes metadata only;
+model weights remain on the device.
+
 ## Load and generate text
 
 ```dart
