@@ -92,10 +92,9 @@ void main() {
     final remaining = await Directory(
       p.join(privateModels.path, 'text'),
     ).list().toList();
-    expect(
-      remaining.map((entity) => p.basename(entity.path)),
-      ['no-overwrite.gguf'],
-    );
+    expect(remaining.map((entity) => p.basename(entity.path)), [
+      'no-overwrite.gguf',
+    ]);
   });
 
   test('rejects concurrent imports with the same model identifier', () async {
@@ -120,10 +119,9 @@ void main() {
 
     final modelDirectory = Directory(p.join(privateModels.path, 'text'));
     final remaining = await modelDirectory.list().toList();
-    expect(
-      remaining.map((entity) => p.basename(entity.path)),
-      ['single-writer.gguf'],
-    );
+    expect(remaining.map((entity) => p.basename(entity.path)), [
+      'single-writer.gguf',
+    ]);
   });
 
   test('rejects a model identifier containing path traversal', () async {
