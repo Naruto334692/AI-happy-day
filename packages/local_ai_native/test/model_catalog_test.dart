@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:local_ai_native/local_ai_native.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -30,7 +31,7 @@ void main() {
     await directory.create(recursive: true);
     final relativePath = p.join(
       kind.directory,
-      modelId + '.' + kind.fileExtension,
+      '$modelId.${kind.fileExtension}',
     );
     final file = File(p.join(privateModels.path, relativePath));
     await file.writeAsBytes(bytes);
@@ -38,8 +39,7 @@ void main() {
       model: LocalModelFile(
         privateRoot: privateModels.path,
         relativePath: relativePath,
-        sha256:
-            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        sha256: sha256.convert(bytes).toString(),
       ),
       sizeBytes: bytes.length,
     );
@@ -217,6 +217,27 @@ void main() {
 
     expect(await catalog.isAvailable('catalog-model'), isFalse);
     expect(await catalog.isAvailable('unknown-model'), isFalse);
+  });
+
+  test('verifies SHA-256 and detects same-size model tampering', () async {
+    final imported = await createImported(bytes: [10, 20, 30, 40]);
+    await catalog.register(
+      modelId: 'catalog-model',
+      kind: LocalModelKind.text,
+      imported: imported,
+    );
+
+    expect(await catalog.isAvailable('catalog-model'), isTrue);
+    expect(await catalog.verifyIntegrity('catalog-model'), isTrue);
+
+    await File(
+      p.join(privateModels.path, imported.model.relativePath),
+    ).writeAsBytes([40, 30, 20, 10]);
+
+    // A same-size replacement passes the lightweight availability check.
+    expect(await catalog.isAvailable('catalog-model'), isTrue);
+    expect(await catalog.verifyIntegrity('catalog-model'), isFalse);
+    expect(await catalog.verifyIntegrity('missing-model'), isFalse);
   });
 
   test('rejects a corrupted catalog manifest', () async {

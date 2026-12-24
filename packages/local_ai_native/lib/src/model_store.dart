@@ -77,8 +77,12 @@ class LocalModelStore {
   Future<ModelCatalogEntry?> findModel(String modelId) =>
       _catalog.find(modelId);
 
-  /// Checks file presence and recorded size. Native loading rechecks SHA-256.
+  /// Checks file presence and recorded size without reading model contents.
   Future<bool> isAvailable(String modelId) => _catalog.isAvailable(modelId);
+
+  /// Streams the file to compare its SHA-256 with the catalog.
+  Future<bool> verifyIntegrity(String modelId) =>
+      _catalog.verifyIntegrity(modelId);
 
   /// Removes only the catalog entry; model weights remain on the device.
   Future<bool> forgetModel(String modelId) => _catalog.forget(modelId);

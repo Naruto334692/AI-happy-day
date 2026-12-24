@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'model_importer.dart';
@@ -111,7 +112,7 @@ class LocalModelCatalog {
 
       final expectedRelativePath = p.join(
         kind.directory,
-        modelId + '.' + kind.fileExtension,
+        '$modelId.${kind.fileExtension}',
       );
       if (p.normalize(model.relativePath) != expectedRelativePath) {
         throw const ModelCatalogException(
@@ -187,7 +188,9 @@ class LocalModelCatalog {
     });
   }
 
-  /// Checks file availability and recorded size. Native loading rechecks SHA-256.
+  /// Checks file availability and recorded size without reading model contents.
+  ///
+  /// Native loading independently verifies SHA-256 before using the model.
   Future<bool> isAvailable(String modelId) async {
     final entry = await find(modelId);
     if (entry == null) return false;
@@ -200,6 +203,33 @@ class LocalModelCatalog {
       final resolved = await File(path).resolveSymbolicLinks();
       if (!p.isWithin(entry.model.privateRoot, resolved)) return false;
       return await File(resolved).length() == entry.sizeBytes;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Streams the model file and compares its SHA-256 with the catalog.
+  ///
+  /// This reads the full model and may take time for large files, so callers
+  /// should invoke it explicitly (for example before loading), not for every
+  /// list refresh. The native runtime verifies the checksum again at load.
+  Future<bool> verifyIntegrity(String modelId) async {
+    final entry = await find(modelId);
+    if (entry == null) return false;
+
+    final path = p.join(entry.model.privateRoot, entry.model.relativePath);
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.file) return false;
+
+    try {
+      final resolved = await File(path).resolveSymbolicLinks();
+      if (!p.isWithin(entry.model.privateRoot, resolved)) return false;
+
+      final file = File(resolved);
+      if (await file.length() != entry.sizeBytes) return false;
+
+      final actualDigest = await sha256.bind(file.openRead()).first;
+      return actualDigest.toString() == entry.model.sha256.toLowerCase();
     } on FileSystemException {
       return false;
     }
@@ -342,7 +372,7 @@ class LocalModelCatalog {
     final modelKind = kindMatches.single;
     final expectedPath = p.join(
       modelKind.directory,
-      modelId + '.' + modelKind.fileExtension,
+      '$modelId.${modelKind.fileExtension}',
     );
     if (p.normalize(relativePath) != expectedPath) {
       throw const ModelCatalogException(
