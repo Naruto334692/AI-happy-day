@@ -1,0 +1,263 @@
+name: Flutter local-AI FFI
+
+on:
+  pull_request:
+    paths:
+      - "packages/local_ai_native/**"
+      - "native/local_ai/**"
+      - "third_party/**"
+      - ".gitmodules"
+      - ".github/workflows/flutter-ffi.yml"
+  push:
+    branches:
+      - "stage-27.31.4-native-core"
+    paths:
+      - "packages/local_ai_native/**"
+      - "native/local_ai/**"
+      - "third_party/**"
+      - ".gitmodules"
+      - ".github/workflows/flutter-ffi.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dart-and-native-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout with pinned native dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          dart --version
+          cmake --version
+          ninja --version
+
+      - name: Resolve package dependencies
+        working-directory: packages/local_ai_native
+        run: dart pub get
+
+      - name: Verify Dart formatting
+        working-directory: packages/local_ai_native
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze Dart package (no warnings or infos)
+        working-directory: packages/local_ai_native
+        run: dart analyze --fatal-infos
+
+      - name: Run Dart tests and native build hooks
+        working-directory: packages/local_ai_native
+        run: dart test --reporter expanded
+
+
+  android-arm64-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout with pinned native dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create a minimal Flutter FFI harness
+        run: |
+          mkdir -p .ci/flutter_ffi_harness
+          flutter create --platforms=android --project-name=local_ai_ffi_smoke .ci/flutter_ffi_harness
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path(".ci/flutter_ffi_harness")
+          pubspec = root / "pubspec.yaml"
+          text = pubspec.read_text()
+          marker = "dependencies:\n  flutter:\n"
+          replacement = (
+              "dependencies:\n"
+              "  local_ai_native:\n"
+              "    path: ../../packages/local_ai_native\n"
+              "  flutter:\n"
+          )
+          if marker not in text:
+              raise SystemExit("Flutter template dependencies block changed")
+          pubspec.write_text(text.replace(marker, replacement, 1))
+
+          (root / "lib" / "main.dart").write_text("""
+          import 'package:flutter/material.dart';
+          import 'package:local_ai_native/local_ai_native.dart';
+
+          void main() {
+            final llmVersion = LocalAiTextRuntime().engineVersion;
+            final whisperVersion = LocalAiSpeechRuntime().engineVersion;
+            runApp(MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: Text('LLM: $llmVersion / Whisper: $whisperVersion'),
+                ),
+              ),
+            ));
+          }
+          """.strip() + "\n")
+          PY
+
+      - name: Resolve Android harness dependencies
+        working-directory: .ci/flutter_ffi_harness
+        run: flutter pub get
+
+      - name: Build Android ARM64 APK with local native assets
+        working-directory: .ci/flutter_ffi_harness
+        run: flutter build apk --debug --target-platform android-arm64
+
+      - name: Verify native ARM64 libraries in APK
+        working-directory: .ci/flutter_ffi_harness
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          apk = Path("build/app/outputs/flutter-apk/app-debug.apk")
+          if not apk.is_file():
+              raise SystemExit(f"APK not found: {apk}")
+
+          required = {
+              "lib/arm64-v8a/libahd_llama_backend.so",
+              "lib/arm64-v8a/libahd_whisper_engine.so",
+              "lib/arm64-v8a/libc++_shared.so",
+          }
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+          missing = sorted(required - names)
+          if missing:
+              raise SystemExit("Missing Android ARM64 libraries: " + ", ".join(missing))
+          print("Android ARM64 APK contains both local-AI libraries and libc++_shared.so")
+          PY
+
+  ios-simulator-package:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout with pinned native dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Apple toolchain
+        run: |
+          flutter --version
+          dart --version
+          xcodebuild -version
+          cmake --version
+
+      - name: Create a minimal Flutter iOS FFI harness
+        run: |
+          mkdir -p .ci/flutter_ios_harness
+          flutter create --platforms=ios --project-name=local_ai_ffi_ios_smoke .ci/flutter_ios_harness
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path(".ci/flutter_ios_harness")
+          pubspec = root / "pubspec.yaml"
+          text = pubspec.read_text()
+          marker = "dependencies:\n  flutter:\n"
+          replacement = (
+              "dependencies:\n"
+              "  local_ai_native:\n"
+              "    path: ../../packages/local_ai_native\n"
+              "  flutter:\n"
+          )
+          if marker not in text:
+              raise SystemExit("Flutter template dependencies block changed")
+          pubspec.write_text(text.replace(marker, replacement, 1))
+
+          (root / "lib" / "main.dart").write_text("""
+          import 'package:flutter/material.dart';
+          import 'package:local_ai_native/local_ai_native.dart';
+
+          void main() {
+            final llmVersion = LocalAiTextRuntime().engineVersion;
+            final whisperVersion = LocalAiSpeechRuntime().engineVersion;
+            runApp(MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: Text('LLM: $llmVersion / Whisper: $whisperVersion'),
+                ),
+              ),
+            ));
+          }
+          """.strip() + "\n")
+          PY
+
+      - name: Resolve iOS harness dependencies
+        working-directory: .ci/flutter_ios_harness
+        run: flutter pub get
+
+      - name: Build iOS Simulator app with local native assets
+        working-directory: .ci/flutter_ios_harness
+        run: flutter build ios --simulator --no-codesign
+
+      - name: Verify native iOS Simulator frameworks
+        working-directory: .ci/flutter_ios_harness
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+
+          app = Path("build/ios/iphonesimulator/Runner.app")
+          if not app.is_dir():
+              raise SystemExit(f"iOS Simulator app not found: {app}")
+
+          frameworks = app / "Frameworks"
+          if not frameworks.is_dir():
+              raise SystemExit(f"Embedded Frameworks directory not found: {frameworks}")
+
+          required = ("ahd_llama_backend", "ahd_whisper_engine")
+          for library in required:
+              matches = [
+                  path for path in frameworks.rglob("*")
+                  if path.is_file() and library in path.name
+              ]
+              if not matches:
+                  raise SystemExit(
+                      f"{library} was not embedded in {frameworks}"
+                  )
+
+              verified = False
+              for binary in matches:
+                  result = subprocess.run(
+                      ["lipo", "-info", str(binary)],
+                      check=False,
+                      capture_output=True,
+                      text=True,
+                  )
+                  if result.returncode == 0 and (
+                      "arm64" in result.stdout or "x86_64" in result.stdout
+                  ):
+                      print(f"Verified {library}: {result.stdout.strip()}")
+                      verified = True
+                      break
+              if not verified:
+                  raise SystemExit(
+                      f"{library} was found but has no recognized iOS simulator architecture"
+                  )
+          PY
