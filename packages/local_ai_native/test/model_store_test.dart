@@ -53,22 +53,23 @@ void main() {
   test(
     'exposes explicit integrity verification through the model store',
     () async {
-    final source = await createSource('integrity.gguf', [10, 20, 30, 40]);
-    final entry = await store.importModel(
-      source: source,
-      modelId: 'integrity-model',
-      kind: LocalModelKind.text,
-    );
+      final source = await createSource('integrity.gguf', [10, 20, 30, 40]);
+      final entry = await store.importModel(
+        source: source,
+        modelId: 'integrity-model',
+        kind: LocalModelKind.text,
+      );
 
-    expect(await store.verifyIntegrity(entry.modelId), isTrue);
+      expect(await store.verifyIntegrity(entry.modelId), isTrue);
 
-    await File(
-      p.join(privateModels.path, entry.model.relativePath),
-    ).writeAsBytes([40, 30, 20, 10]);
+      await File(
+        p.join(privateModels.path, entry.model.relativePath),
+      ).writeAsBytes([40, 30, 20, 10]);
 
-    expect(await store.isAvailable(entry.modelId), isTrue);
-    expect(await store.verifyIntegrity(entry.modelId), isFalse);
-  });
+      expect(await store.isAvailable(entry.modelId), isTrue);
+      expect(await store.verifyIntegrity(entry.modelId), isFalse);
+    },
+  );
 
   test('restores registered models from a new store instance', () async {
     final source = await createSource('local.gguf', [9, 8, 7]);
