@@ -50,7 +50,9 @@ void main() {
     );
   });
 
-  test('exposes explicit integrity verification through the model store', () async {
+  test(
+    'exposes explicit integrity verification through the model store',
+    () async {
     final source = await createSource('integrity.gguf', [10, 20, 30, 40]);
     final entry = await store.importModel(
       source: source,
