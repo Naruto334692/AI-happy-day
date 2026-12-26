@@ -43,8 +43,6 @@ class ModelPreparationException implements Exception {
   }
 }
 
-
-
 /// Coordinates local model import and catalog registration.
 ///
 /// All file access is limited to the caller-supplied app-private model

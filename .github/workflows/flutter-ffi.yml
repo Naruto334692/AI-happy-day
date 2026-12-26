@@ -49,8 +49,15 @@ jobs:
         run: dart pub get
 
       - name: Verify Dart formatting
+        id: dart_format
         working-directory: packages/local_ai_native
         run: dart format --output=none --set-exit-if-changed .
+
+      - name: Show formatter output for model runtime files on failure
+        if: failure() && steps.dart_format.outcome == 'failure'
+        working-directory: packages/local_ai_native
+        run: |
+          dart format --output=show lib/src/model_store.dart test/model_store_test.dart
 
       - name: Analyze Dart package (no warnings or infos)
         working-directory: packages/local_ai_native
