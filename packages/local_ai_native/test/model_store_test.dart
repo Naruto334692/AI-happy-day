@@ -147,9 +147,7 @@ void main() {
         modelId: 'unavailable-model',
         kind: LocalModelKind.text,
       );
-      await File(
-        p.join(privateModels.path, entry.model.relativePath),
-      ).delete();
+      await File(p.join(privateModels.path, entry.model.relativePath)).delete();
 
       await expectLater(
         store.prepareModelForRuntime(
