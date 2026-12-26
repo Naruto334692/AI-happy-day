@@ -94,6 +94,14 @@ final entry = await store.importModel(
 
 final models = await store.listModels();
 final available = await store.isAvailable(entry.modelId);
+
+// Check type, availability and SHA-256 before using the selected weights.
+final preparedTextModel = await store.prepareModelForRuntime(
+  modelId: entry.modelId,
+  expectedKind: LocalModelKind.text,
+);
+final textRuntime = LocalAiTextRuntime();
+await textRuntime.loadModel(preparedTextModel.model);
 ~~~
 
 If catalog registration fails, the store removes the newly imported model only
@@ -134,6 +142,12 @@ await speechRuntime.loadModel(
 final segments = await speechRuntime.transcribe(pcm16kMono);
 await speechRuntime.dispose();
 ```
+
+Before calling the text runtime, request the model with
+`expectedKind: LocalModelKind.text`; for Whisper, use
+`expectedKind: LocalModelKind.speech`. A missing model, wrong kind, unavailable
+file or checksum mismatch produces a typed `ModelPreparationException` before
+the model is handed to native code.
 
 The speech input contract is mono float32 PCM, 16 kHz, and no more than 30 seconds per chunk. Audio decoding/resampling and secure file selection belong to the app layer.
 

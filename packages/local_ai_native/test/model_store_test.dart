@@ -71,6 +71,126 @@ void main() {
     },
   );
 
+  test('prepares only a registered model of the requested kind', () async {
+    final textSource = await createSource('text.gguf', [1, 2, 3, 4]);
+    final speechSource = await createSource('speech.bin', [5, 6, 7, 8]);
+
+    await store.importModel(
+      source: textSource,
+      modelId: 'text-model',
+      kind: LocalModelKind.text,
+    );
+    await store.importModel(
+      source: speechSource,
+      modelId: 'speech-model',
+      kind: LocalModelKind.speech,
+    );
+
+    final textEntry = await store.prepareModelForRuntime(
+      modelId: 'text-model',
+      expectedKind: LocalModelKind.text,
+    );
+    final speechEntry = await store.prepareModelForRuntime(
+      modelId: 'speech-model',
+      expectedKind: LocalModelKind.speech,
+    );
+
+    expect(textEntry.kind, LocalModelKind.text);
+    expect(speechEntry.kind, LocalModelKind.speech);
+    expect(await store.verifyIntegrity(textEntry.modelId), isTrue);
+    expect(await store.verifyIntegrity(speechEntry.modelId), isTrue);
+  });
+
+  test('rejects a model registered for a different runtime kind', () async {
+    final source = await createSource('only-text.gguf', [1, 2, 3, 4]);
+    await store.importModel(
+      source: source,
+      modelId: 'text-only',
+      kind: LocalModelKind.text,
+    );
+
+    await expectLater(
+      store.prepareModelForRuntime(
+        modelId: 'text-only',
+        expectedKind: LocalModelKind.speech,
+      ),
+      throwsA(
+        isA<ModelPreparationException>().having(
+          (error) => error.failure,
+          'failure',
+          ModelPreparationFailure.wrongKind,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'rejects missing, unavailable and corrupted models before runtime',
+    () async {
+      await expectLater(
+        store.prepareModelForRuntime(
+          modelId: 'missing-model',
+          expectedKind: LocalModelKind.text,
+        ),
+        throwsA(
+          isA<ModelPreparationException>().having(
+            (error) => error.failure,
+            'failure',
+            ModelPreparationFailure.notFound,
+          ),
+        ),
+      );
+
+      final source = await createSource('unavailable.gguf', [1, 2, 3, 4]);
+      final entry = await store.importModel(
+        source: source,
+        modelId: 'unavailable-model',
+        kind: LocalModelKind.text,
+      );
+      await File(
+        p.join(privateModels.path, entry.model.relativePath),
+      ).delete();
+
+      await expectLater(
+        store.prepareModelForRuntime(
+          modelId: 'unavailable-model',
+          expectedKind: LocalModelKind.text,
+        ),
+        throwsA(
+          isA<ModelPreparationException>().having(
+            (error) => error.failure,
+            'failure',
+            ModelPreparationFailure.unavailable,
+          ),
+        ),
+      );
+
+      final corruptedSource = await createSource('corrupt.gguf', [8, 7, 6, 5]);
+      final corrupted = await store.importModel(
+        source: corruptedSource,
+        modelId: 'corrupt-model',
+        kind: LocalModelKind.text,
+      );
+      await File(
+        p.join(privateModels.path, corrupted.model.relativePath),
+      ).writeAsBytes([5, 6, 7, 8]);
+
+      await expectLater(
+        store.prepareModelForRuntime(
+          modelId: 'corrupt-model',
+          expectedKind: LocalModelKind.text,
+        ),
+        throwsA(
+          isA<ModelPreparationException>().having(
+            (error) => error.failure,
+            'failure',
+            ModelPreparationFailure.integrityMismatch,
+          ),
+        ),
+      );
+    },
+  );
+
   test('restores registered models from a new store instance', () async {
     final source = await createSource('local.gguf', [9, 8, 7]);
 

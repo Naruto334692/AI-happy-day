@@ -6,6 +6,45 @@ import 'package:path/path.dart' as p;
 import 'model_catalog.dart';
 import 'model_importer.dart';
 
+enum ModelPreparationFailure {
+  notFound,
+  wrongKind,
+  unavailable,
+  integrityMismatch,
+}
+
+/// A local model could not be safely prepared for a native runtime.
+class ModelPreparationException implements Exception {
+  const ModelPreparationException({
+    required this.modelId,
+    required this.failure,
+    this.expectedKind,
+    this.actualKind,
+  });
+
+  final String modelId;
+  final ModelPreparationFailure failure;
+  final LocalModelKind? expectedKind;
+  final LocalModelKind? actualKind;
+
+  @override
+  String toString() {
+    final detail = switch (failure) {
+      ModelPreparationFailure.notFound =>
+        'No local model with this identifier is registered.',
+      ModelPreparationFailure.wrongKind =>
+        'Expected ${expectedKind?.name}, found ${actualKind?.name}.',
+      ModelPreparationFailure.unavailable =>
+        'The model file is missing or its size does not match the catalog.',
+      ModelPreparationFailure.integrityMismatch =>
+        'The model file SHA-256 does not match the catalog.',
+    };
+    return 'ModelPreparationException($modelId): $detail';
+  }
+}
+
+
+
 /// Coordinates local model import and catalog registration.
 ///
 /// All file access is limited to the caller-supplied app-private model
@@ -83,6 +122,54 @@ class LocalModelStore {
   /// Streams the file to compare its SHA-256 with the catalog.
   Future<bool> verifyIntegrity(String modelId) =>
       _catalog.verifyIntegrity(modelId);
+
+  /// Validates a registered model before handing it to a native runtime.
+  ///
+  /// Checks model existence, expected kind, app-private path and recorded size,
+  /// then streams SHA-256. The native loader independently repeats its own
+  /// path and checksum validation while loading.
+  Future<ModelCatalogEntry> prepareModelForRuntime({
+    required String modelId,
+    required LocalModelKind expectedKind,
+  }) async {
+    final entry = await _catalog.find(modelId);
+    if (entry == null) {
+      throw ModelPreparationException(
+        modelId: modelId,
+        failure: ModelPreparationFailure.notFound,
+        expectedKind: expectedKind,
+      );
+    }
+
+    if (entry.kind != expectedKind) {
+      throw ModelPreparationException(
+        modelId: modelId,
+        failure: ModelPreparationFailure.wrongKind,
+        expectedKind: expectedKind,
+        actualKind: entry.kind,
+      );
+    }
+
+    if (!await _catalog.isAvailable(modelId)) {
+      throw ModelPreparationException(
+        modelId: modelId,
+        failure: ModelPreparationFailure.unavailable,
+        expectedKind: expectedKind,
+        actualKind: entry.kind,
+      );
+    }
+
+    if (!await _catalog.verifyIntegrity(modelId)) {
+      throw ModelPreparationException(
+        modelId: modelId,
+        failure: ModelPreparationFailure.integrityMismatch,
+        expectedKind: expectedKind,
+        actualKind: entry.kind,
+      );
+    }
+
+    return entry;
+  }
 
   /// Removes only the catalog entry; model weights remain on the device.
   Future<bool> forgetModel(String modelId) => _catalog.forget(modelId);
