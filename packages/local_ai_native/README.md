@@ -165,3 +165,30 @@ dart test --reporter expanded
 CI validates the Dart package, native shared-library builds, FFI symbol lookup and platform harness packaging. See the stage reports in `docs/`.
 
 The CMake Dart toolchain package is experimental. Real-model inference, Android/iOS device performance, memory pressure and physical-device latency are not validated by host CI alone.
+
+
+## Managed local AI runtime sessions
+
+Use `LocalAiRuntimeManager` as the lifecycle owner for the text and speech
+engines. It verifies the selected model type, availability and SHA-256 before
+creating a native runtime. Same-kind replacements are serialized and unload
+the previous runtime before allocating the next model to reduce peak memory
+usage.
+
+```dart
+final manager = LocalAiRuntimeManager(modelStore: modelStore);
+
+final textRuntime = await manager.loadTextModel(
+  modelId: 'diary-local-llm',
+  contextTokens: 4096,
+  threadCount: 4,
+);
+
+// Use textRuntime.generate(...) for local generation.
+await manager.unloadTextModel();
+await manager.dispose();
+```
+
+For Whisper, use `loadSpeechModel(modelId: ...)`. The manager also allows
+injected runtime factories for deterministic lifecycle tests. Manager
+`dispose()` is idempotent and prevents later loads.
