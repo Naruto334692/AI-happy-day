@@ -42,10 +42,9 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
 }
 
 class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
-  _FakeSpeechRuntime(this.events, {this.loadError});
+  _FakeSpeechRuntime(this.events);
 
   final List<String> events;
-  final Object? loadError;
 
   LocalModelFile? loadedModel;
   bool _loaded = false;
@@ -58,7 +57,6 @@ class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
   Future<void> loadModel(LocalModelFile model, {int threadCount = 4}) async {
     events.add('speech.load.start');
     loadedModel = model;
-    if (loadError != null) throw loadError!;
     _loaded = true;
     events.add('speech.load.done');
   }

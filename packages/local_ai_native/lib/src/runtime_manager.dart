@@ -200,8 +200,9 @@ class LocalAiRuntimeManager {
       ),
     ]);
 
-    if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    final error = firstError;
+    if (error != null) {
+      Error.throwWithStackTrace(error, firstStackTrace!);
     }
   }
 
