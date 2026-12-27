@@ -57,7 +57,7 @@ jobs:
         if: failure() && steps.dart_format.outcome == 'failure'
         working-directory: packages/local_ai_native
         run: |
-          dart format --output=show lib/src/model_store.dart test/model_store_test.dart
+          dart format --output=show lib/src/model_store.dart test/model_store_test.dart lib/src/runtime_manager.dart test/runtime_manager_test.dart
 
       - name: Analyze Dart package (no warnings or infos)
         working-directory: packages/local_ai_native
