@@ -21,8 +21,7 @@ class LocalAiRuntimeManager {
     LocalAiSpeechRuntimeFactory? speechRuntimeFactory,
   }) : _modelStore = modelStore,
        _textRuntimeFactory = textRuntimeFactory ?? LocalAiTextRuntime.new,
-       _speechRuntimeFactory =
-           speechRuntimeFactory ?? LocalAiSpeechRuntime.new;
+       _speechRuntimeFactory = speechRuntimeFactory ?? LocalAiSpeechRuntime.new;
 
   final LocalModelStore _modelStore;
   final LocalAiTextRuntimeFactory _textRuntimeFactory;

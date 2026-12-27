@@ -95,11 +95,7 @@ void main() {
     final extension = kind == LocalModelKind.text ? 'gguf' : 'bin';
     final source = File(p.join(sandbox.path, '$modelId.$extension'));
     await source.writeAsBytes([1, 2, 3, 4, 5, 6]);
-    return store.importModel(
-      source: source,
-      modelId: modelId,
-      kind: kind,
-    );
+    return store.importModel(source: source, modelId: modelId, kind: kind);
   }
 
   test('loads a text model only after store preflight succeeds', () async {
@@ -200,63 +196,64 @@ void main() {
     await manager.dispose();
   });
 
-  test('failed native load disposes the candidate and keeps slot empty',
-      () async {
-    await importModel('bad-model', LocalModelKind.text);
-    final events = <String>[];
-    final failure = StateError('simulated native load failure');
-    final fake = _FakeTextRuntime(events, loadError: failure);
-    final manager = LocalAiRuntimeManager(
-      modelStore: store,
-      textRuntimeFactory: () => fake,
-    );
+  test(
+    'failed native load disposes the candidate and keeps slot empty',
+    () async {
+      await importModel('bad-model', LocalModelKind.text);
+      final events = <String>[];
+      final failure = StateError('simulated native load failure');
+      final fake = _FakeTextRuntime(events, loadError: failure);
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () => fake,
+      );
 
-    await expectLater(
-      manager.loadTextModel(modelId: 'bad-model'),
-      throwsA(same(failure)),
-    );
+      await expectLater(
+        manager.loadTextModel(modelId: 'bad-model'),
+        throwsA(same(failure)),
+      );
 
-    expect(fake.disposeCalls, 1);
-    expect(manager.textRuntime, isNull);
-    expect(manager.isTextLoaded, isFalse);
-    await manager.dispose();
-  });
+      expect(fake.disposeCalls, 1);
+      expect(manager.textRuntime, isNull);
+      expect(manager.isTextLoaded, isFalse);
+      await manager.dispose();
+    },
+  );
 
-  test('replacement unloads the previous model before loading the next',
-      () async {
-    await importModel('first-model', LocalModelKind.text);
-    await importModel('second-model', LocalModelKind.text);
-    final events = <String>[];
-    final created = <_FakeTextRuntime>[];
-    final manager = LocalAiRuntimeManager(
-      modelStore: store,
-      textRuntimeFactory: () {
-        final runtime = _FakeTextRuntime(events);
-        created.add(runtime);
-        return runtime;
-      },
-    );
+  test(
+    'replacement unloads the previous model before loading the next',
+    () async {
+      await importModel('first-model', LocalModelKind.text);
+      await importModel('second-model', LocalModelKind.text);
+      final events = <String>[];
+      final created = <_FakeTextRuntime>[];
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () {
+          final runtime = _FakeTextRuntime(events);
+          created.add(runtime);
+          return runtime;
+        },
+      );
 
-    await manager.loadTextModel(modelId: 'first-model');
-    await manager.loadTextModel(modelId: 'second-model');
+      await manager.loadTextModel(modelId: 'first-model');
+      await manager.loadTextModel(modelId: 'second-model');
 
-    expect(created, hasLength(2));
-    expect(created.first.disposeCalls, 1);
-    expect(manager.textRuntime, same(created.last));
-    expect(manager.isTextLoaded, isTrue);
-    expect(
-      events,
-      [
+      expect(created, hasLength(2));
+      expect(created.first.disposeCalls, 1);
+      expect(manager.textRuntime, same(created.last));
+      expect(manager.isTextLoaded, isTrue);
+      expect(events, [
         'text.load.start',
         'text.load.done',
         'text.dispose',
         'text.load.start',
         'text.load.done',
-      ],
-    );
+      ]);
 
-    await manager.dispose();
-  });
+      await manager.dispose();
+    },
+  );
 
   test('serializes concurrent loads of the same runtime type', () async {
     await importModel('first-model', LocalModelKind.text);
@@ -269,10 +266,7 @@ void main() {
       modelStore: store,
       textRuntimeFactory: () {
         final runtime = created.isEmpty
-            ? _FakeTextRuntime(
-                events,
-                loadGate: firstGate,
-              )
+            ? _FakeTextRuntime(events, loadGate: firstGate)
             : _FakeTextRuntime(events);
         created.add(runtime);
         return runtime;
