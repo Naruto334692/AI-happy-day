@@ -627,73 +627,81 @@ void main() {
   test(
     'manager streams text and exposes activity without prompt content',
     () async {
-    await importModel('text-model', LocalModelKind.text);
-    final gate = Completer<void>();
-    final fake = _FakeTextRuntime(<String>[])..generationGate = gate;
-    final manager = LocalAiRuntimeManager(
-      modelStore: store,
-      textRuntimeFactory: () => fake,
-    );
-    await manager.loadTextModel(modelId: 'text-model');
+      await importModel('text-model', LocalModelKind.text);
+      final gate = Completer<void>();
+      final fake = _FakeTextRuntime(<String>[])..generationGate = gate;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () => fake,
+      );
+      await manager.loadTextModel(modelId: 'text-model');
 
-    const privatePrompt = 'private diary words must stay out of diagnostics';
-    final generated = manager.generateText(privatePrompt).toList();
-    while (!manager.snapshot.textGenerationActive) {
-      await Future<void>.delayed(Duration.zero);
-    }
+      const privatePrompt = 'private diary words must stay out of diagnostics';
+      final generated = manager.generateText(privatePrompt).toList();
+      while (!manager.snapshot.textGenerationActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    expect(manager.snapshot.isBusy, isTrue);
-    expect(manager.snapshot.textGenerationActive, isTrue);
-    expect(manager.snapshot.toString(), isNot(contains(privatePrompt)));
+      expect(manager.snapshot.isBusy, isTrue);
+      expect(manager.snapshot.textGenerationActive, isTrue);
+      expect(manager.snapshot.toString(), isNot(contains(privatePrompt)));
 
-    gate.complete();
-    final events = await generated;
+      gate.complete();
+      final events = await generated;
 
-    expect(fake.receivedPrompt, privatePrompt);
-    expect(events.map((event) => event.type), [
-      LocalAiGenerationEventType.text,
-      LocalAiGenerationEventType.complete,
-    ]);
-    expect(manager.snapshot.textGenerationActive, isFalse);
-    expect(manager.snapshot.isBusy, isFalse);
+      expect(fake.receivedPrompt, privatePrompt);
+      expect(events.map((event) => event.type), [
+        LocalAiGenerationEventType.text,
+        LocalAiGenerationEventType.complete,
+      ]);
+      expect(manager.snapshot.textGenerationActive, isFalse);
+      expect(manager.snapshot.isBusy, isFalse);
 
-    await manager.dispose();
-  });
+      await manager.dispose();
+    },
+  );
 
   test(
     'manager transcribes PCM and keeps transcript out of diagnostics',
     () async {
-    await importModel('speech-model', LocalModelKind.speech);
-    final gate = Completer<void>();
-    final fake = _FakeSpeechRuntime(<String>[])..transcriptionGate = gate;
-    final manager = LocalAiRuntimeManager(
-      modelStore: store,
-      speechRuntimeFactory: () => fake,
-    );
-    await manager.loadSpeechModel(modelId: 'speech-model');
+      await importModel('speech-model', LocalModelKind.speech);
+      final gate = Completer<void>();
+      final fake = _FakeSpeechRuntime(<String>[])..transcriptionGate = gate;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        speechRuntimeFactory: () => fake,
+      );
+      await manager.loadSpeechModel(modelId: 'speech-model');
 
-    final samples = Float32List.fromList([0.1, -0.2, 0.3]);
-    final transcription = manager.transcribeSpeech(samples, language: 'ru');
-    while (!manager.snapshot.speechTranscriptionActive) {
-      await Future<void>.delayed(Duration.zero);
-    }
+      final samples = Float32List.fromList([0.1, -0.2, 0.3]);
+      final transcription = manager.transcribeSpeech(samples, language: 'ru');
+      while (!manager.snapshot.speechTranscriptionActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    expect(manager.snapshot.isBusy, isTrue);
-    expect(manager.snapshot.speechTranscriptionActive, isTrue);
-    expect(manager.snapshot.toString(), isNot(contains('recognized local speech')));
+      expect(manager.snapshot.isBusy, isTrue);
+      expect(manager.snapshot.speechTranscriptionActive, isTrue);
+      expect(
+        manager.snapshot.toString(),
+        isNot(contains('recognized local speech')),
+      );
 
-    gate.complete();
-    final segments = await transcription;
+      gate.complete();
+      final segments = await transcription;
 
-    expect(fake.receivedSamples, samples);
-    expect(fake.receivedLanguage, 'ru');
-    expect(segments.single.text, 'recognized local speech');
-    expect(manager.snapshot.speechTranscriptionActive, isFalse);
-    expect(manager.snapshot.isBusy, isFalse);
-    expect(manager.snapshot.toString(), isNot(contains('recognized local speech')));
+      expect(fake.receivedSamples, samples);
+      expect(fake.receivedLanguage, 'ru');
+      expect(segments.single.text, 'recognized local speech');
+      expect(manager.snapshot.speechTranscriptionActive, isFalse);
+      expect(manager.snapshot.isBusy, isFalse);
+      expect(
+        manager.snapshot.toString(),
+        isNot(contains('recognized local speech')),
+      );
 
-    await manager.dispose();
-  });
+      await manager.dispose();
+    },
+  );
 
   test('manager forwards cancellation to both local runtimes', () async {
     final textEntry = await importModel('text-model', LocalModelKind.text);
