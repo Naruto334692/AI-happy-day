@@ -254,11 +254,17 @@ class LocalAiRuntimeManager {
     try {
       yield* runtime.generate(prompt, maxTokens: maxTokens);
     } on Object catch (error, stackTrace) {
-      _publishState(failure: _classifyFailure(error));
+      if (!_disposed) {
+        _publishState(failure: _classifyFailure(error));
+      }
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
-      _textGenerationActive = false;
-      _publishState();
+      // dispose() publishes the single terminal snapshot and clears activity
+      // flags after both native runtimes have been torn down.
+      if (!_disposed) {
+        _textGenerationActive = false;
+        _publishState();
+      }
     }
   }
 
@@ -284,11 +290,15 @@ class LocalAiRuntimeManager {
     try {
       return await runtime.transcribe(pcm16kMono, language: language);
     } on Object catch (error, stackTrace) {
-      _publishState(failure: _classifyFailure(error));
+      if (!_disposed) {
+        _publishState(failure: _classifyFailure(error));
+      }
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
-      _speechTranscriptionActive = false;
-      _publishState();
+      if (!_disposed) {
+        _speechTranscriptionActive = false;
+        _publishState();
+      }
     }
   }
 
@@ -363,6 +373,11 @@ class LocalAiRuntimeManager {
         await capture(_disposeTextRuntime());
         await capture(_disposeSpeechRuntime());
       } finally {
+        // Runtime disposal cancels native work. Clear any manager-level
+        // activity flags before publishing the terminal, non-busy snapshot.
+        // Late inference-wrapper finally blocks are suppressed once disposed.
+        _textGenerationActive = false;
+        _speechTranscriptionActive = false;
         _publishState(operation: LocalAiRuntimeOperation.disposed);
         unawaited(_stateChanges.close());
       }

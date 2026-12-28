@@ -200,7 +200,11 @@ await manager.dispose();
 
 For Whisper, use `loadSpeechModel(modelId: ...)`. The manager also allows
 injected runtime factories for deterministic lifecycle tests. Manager
-`dispose()` is idempotent and prevents later loads.
+`dispose()` is idempotent and prevents later loads. It cancels and tears down
+both engines before publishing the terminal snapshot, clears active-generation
+and active-transcription flags, and suppresses late wrapper state updates after
+shutdown. The final snapshot therefore reports `isDisposed == true` and
+`isBusy == false`, even when shutdown interrupted an inference call.
 
 
 ## Privacy-safe runtime failure state

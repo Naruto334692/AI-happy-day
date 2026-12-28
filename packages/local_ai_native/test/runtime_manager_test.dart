@@ -59,6 +59,8 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
   @override
   Future<void> dispose() async {
     disposeCalls++;
+    final gate = generationGate;
+    if (gate != null && !gate.isCompleted) gate.complete();
     _loaded = false;
     events.add('text.dispose');
   }
@@ -113,6 +115,8 @@ class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
   @override
   Future<void> dispose() async {
     disposeCalls++;
+    final gate = transcriptionGate;
+    if (gate != null && !gate.isCompleted) gate.complete();
     _loaded = false;
     events.add('speech.dispose');
   }
@@ -726,6 +730,64 @@ void main() {
     expect(speechFake.cancelCalls, 1);
     await manager.dispose();
   });
+
+
+  test(
+    'dispose clears active inference flags before the terminal snapshot',
+    () async {
+      final textEntry = await importModel('text-model', LocalModelKind.text);
+      final speechEntry = await importModel(
+        'speech-model',
+        LocalModelKind.speech,
+      );
+      final textGate = Completer<void>();
+      final speechGate = Completer<void>();
+      final textFake = _FakeTextRuntime(<String>[])
+        ..generationGate = textGate;
+      final speechFake = _FakeSpeechRuntime(<String>[])
+        ..transcriptionGate = speechGate;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () => textFake,
+        speechRuntimeFactory: () => speechFake,
+      );
+
+      await manager.loadTextModel(modelId: textEntry.modelId);
+      await manager.loadSpeechModel(modelId: speechEntry.modelId);
+
+      final snapshots = <LocalAiRuntimeSnapshot>[];
+      final subscription = manager.stateChanges.listen(snapshots.add);
+      final generation = manager
+          .generateText('private shutdown test prompt')
+          .toList();
+      while (!manager.snapshot.textGenerationActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final transcription = manager.transcribeSpeech(
+        Float32List.fromList([0.1, -0.1, 0.2]),
+        language: 'ru',
+      );
+      while (!manager.snapshot.speechTranscriptionActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      expect(manager.snapshot.isBusy, isTrue);
+      await manager.dispose();
+
+      expect(manager.snapshot.isDisposed, isTrue);
+      expect(manager.snapshot.operation, LocalAiRuntimeOperation.disposed);
+      expect(manager.snapshot.textGenerationActive, isFalse);
+      expect(manager.snapshot.speechTranscriptionActive, isFalse);
+      expect(manager.snapshot.isBusy, isFalse);
+      expect(snapshots.last.operation, LocalAiRuntimeOperation.disposed);
+
+      await generation;
+      await transcription;
+      expect(manager.snapshot.textGenerationActive, isFalse);
+      expect(manager.snapshot.speechTranscriptionActive, isFalse);
+      await subscription.cancel();
+    },
+  );
 
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
