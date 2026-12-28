@@ -624,7 +624,9 @@ void main() {
     },
   );
 
-  test('manager streams text and exposes activity without prompt content', () async {
+  test(
+    'manager streams text and exposes activity without prompt content',
+    () async {
     await importModel('text-model', LocalModelKind.text);
     final gate = Completer<void>();
     final fake = _FakeTextRuntime(<String>[])..generationGate = gate;
@@ -658,7 +660,9 @@ void main() {
     await manager.dispose();
   });
 
-  test('manager transcribes PCM and keeps transcript out of diagnostics', () async {
+  test(
+    'manager transcribes PCM and keeps transcript out of diagnostics',
+    () async {
     await importModel('speech-model', LocalModelKind.speech);
     final gate = Completer<void>();
     final fake = _FakeSpeechRuntime(<String>[])..transcriptionGate = gate;
@@ -693,7 +697,10 @@ void main() {
 
   test('manager forwards cancellation to both local runtimes', () async {
     final textEntry = await importModel('text-model', LocalModelKind.text);
-    final speechEntry = await importModel('speech-model', LocalModelKind.speech);
+    final speechEntry = await importModel(
+      'speech-model',
+      LocalModelKind.speech,
+    );
     final textFake = _FakeTextRuntime(<String>[]);
     final speechFake = _FakeSpeechRuntime(<String>[]);
     final manager = LocalAiRuntimeManager(
