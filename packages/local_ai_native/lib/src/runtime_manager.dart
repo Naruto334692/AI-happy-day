@@ -11,9 +11,9 @@ typedef LocalAiSpeechRuntimeFactory = LocalAiSpeechRuntime Function();
 /// Owns the text and speech runtime sessions used by the local AI package.
 ///
 /// Model files are validated by [LocalModelStore.prepareModelForRuntime]
-/// before a native runtime is created. Replacements are serialized per runtime
-/// type and the previous model is unloaded before the next model is loaded to
-/// avoid temporarily holding two large model allocations.
+/// before a native runtime is created. All lifecycle operations share one
+/// queue across both engines, and same-kind replacements unload the previous
+/// model before allocating the next large model.
 class LocalAiRuntimeManager {
   LocalAiRuntimeManager({
     required LocalModelStore modelStore,
@@ -64,7 +64,7 @@ class LocalAiRuntimeManager {
     int contextTokens = 4096,
     int threadCount = 4,
   }) {
-    return _withTextQueue(() async {
+    return _withLifecycleQueue(() async {
       _ensureNotDisposed();
       final entry = await _modelStore.prepareModelForRuntime(
         modelId: modelId,
@@ -110,7 +110,7 @@ class LocalAiRuntimeManager {
     required String modelId,
     int threadCount = 4,
   }) {
-    return _withSpeechQueue(() async {
+    return _withLifecycleQueue(() async {
       _ensureNotDisposed();
       final entry = await _modelStore.prepareModelForRuntime(
         modelId: modelId,
@@ -146,7 +146,7 @@ class LocalAiRuntimeManager {
 
   /// Unloads the current text model while keeping the manager reusable.
   Future<void> unloadTextModel() {
-    return _withTextQueue(() async {
+    return _withLifecycleQueue(() async {
       _ensureNotDisposed();
       await _disposeTextRuntime();
     });
@@ -154,7 +154,7 @@ class LocalAiRuntimeManager {
 
   /// Unloads the current speech model while keeping the manager reusable.
   Future<void> unloadSpeechModel() {
-    return _withSpeechQueue(() async {
+    return _withLifecycleQueue(() async {
       _ensureNotDisposed();
       await _disposeSpeechRuntime();
     });
