@@ -11,7 +11,7 @@ Date: 2026-12-28
 - Preflight validation occurs before unloading an existing runtime; an invalid new selection therefore does not evict a valid active model.
 - Runtime references are cleared before disposal, preventing reuse of a partially disposed instance if native cleanup fails.
 - Keeps candidate cleanup behavior when native model loading fails.
-- Added tests for single-resident-engine behavior, cross-engine load serialization and invalid policy values.
+- Added tests for single-resident-engine behavior, cross-engine load serialization, invalid policy values, preservation of a valid active model after failed preflight and disposal during an in-flight load.
 
 ## Configuration
 

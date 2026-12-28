@@ -373,6 +373,63 @@ void main() {
     );
   });
 
+  test(
+    'single-runtime preflight failure preserves the active speech model',
+    () async {
+      await importModel('speech-model', LocalModelKind.speech);
+      final events = <String>[];
+      final speechRuntime = _FakeSpeechRuntime(events);
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        maxLoadedRuntimes: 1,
+        speechRuntimeFactory: () => speechRuntime,
+      );
+
+      await manager.loadSpeechModel(modelId: 'speech-model');
+
+      await expectLater(
+        manager.loadTextModel(modelId: 'speech-model'),
+        throwsA(
+          isA<ModelPreparationException>().having(
+            (error) => error.failure,
+            'failure',
+            ModelPreparationFailure.wrongKind,
+          ),
+        ),
+      );
+
+      expect(manager.speechRuntime, same(speechRuntime));
+      expect(manager.isSpeechLoaded, isTrue);
+      expect(speechRuntime.disposeCalls, 0);
+      await manager.dispose();
+    },
+  );
+
+  test('dispose during native loading cleans the candidate runtime', () async {
+    await importModel('text-model', LocalModelKind.text);
+    final events = <String>[];
+    final gate = Completer<void>();
+    final candidate = _FakeTextRuntime(events, loadGate: gate);
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => candidate,
+    );
+
+    final loading = manager.loadTextModel(modelId: 'text-model');
+    while (!events.contains('text.load.start')) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    final disposing = manager.dispose();
+    gate.complete();
+
+    await expectLater(loading, throwsStateError);
+    await disposing;
+
+    expect(candidate.disposeCalls, 1);
+    expect(manager.textRuntime, isNull);
+    expect(manager.isTextLoaded, isFalse);
+  });
+
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
     final events = <String>[];
