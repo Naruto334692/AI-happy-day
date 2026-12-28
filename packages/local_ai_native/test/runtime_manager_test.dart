@@ -731,7 +731,6 @@ void main() {
     await manager.dispose();
   });
 
-
   test(
     'dispose clears active inference flags before the terminal snapshot',
     () async {
@@ -742,8 +741,7 @@ void main() {
       );
       final textGate = Completer<void>();
       final speechGate = Completer<void>();
-      final textFake = _FakeTextRuntime(<String>[])
-        ..generationGate = textGate;
+      final textFake = _FakeTextRuntime(<String>[])..generationGate = textGate;
       final speechFake = _FakeSpeechRuntime(<String>[])
         ..transcriptionGate = speechGate;
       final manager = LocalAiRuntimeManager(
