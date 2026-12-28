@@ -295,7 +295,9 @@ void main() {
     await manager.dispose();
   });
 
-  test('single-runtime policy unloads the other engine before loading', () async {
+  test(
+    'single-runtime policy unloads the other engine before loading',
+    () async {
     await importModel('text-model', LocalModelKind.text);
     await importModel('speech-model', LocalModelKind.speech);
     final events = <String>[];
