@@ -436,6 +436,69 @@ void main() {
     expect(manager.isTextLoaded, isFalse);
   });
 
+  test('publishes privacy-safe loading and ready snapshots', () async {
+    await importModel('text-model', LocalModelKind.text);
+    final events = <String>[];
+    final gate = Completer<void>();
+    final candidate = _FakeTextRuntime(events, loadGate: gate);
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => candidate,
+      maxLoadedRuntimes: 1,
+    );
+    final snapshots = <LocalAiRuntimeSnapshot>[];
+    final subscription = manager.stateChanges.listen(snapshots.add);
+
+    expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+    expect(manager.snapshot.residentRuntimeCount, 0);
+
+    final loading = manager.loadTextModel(modelId: 'text-model');
+    while (!events.contains('text.load.start')) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(manager.snapshot.operation, LocalAiRuntimeOperation.loadingText);
+    expect(manager.snapshot.isBusy, isTrue);
+    expect(manager.snapshot.textLoaded, isFalse);
+
+    gate.complete();
+    await loading;
+
+    expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+    expect(manager.snapshot.textLoaded, isTrue);
+    expect(manager.snapshot.residentRuntimeCount, 1);
+    expect(manager.snapshot.maxLoadedRuntimes, 1);
+    expect(snapshots.any(
+      (snapshot) => snapshot.operation == LocalAiRuntimeOperation.loadingText,
+    ), isTrue);
+    expect(snapshots.last.operation, LocalAiRuntimeOperation.idle);
+
+    await manager.dispose();
+    expect(manager.snapshot.operation, LocalAiRuntimeOperation.disposed);
+    expect(manager.snapshot.isDisposed, isTrue);
+    expect(snapshots.last.operation, LocalAiRuntimeOperation.disposed);
+    await subscription.cancel();
+  });
+
+  test('returns to idle after a failed preflight without leaking content', () async {
+    final manager = LocalAiRuntimeManager(modelStore: store);
+    final snapshots = <LocalAiRuntimeSnapshot>[];
+    final subscription = manager.stateChanges.listen(snapshots.add);
+
+    await expectLater(
+      manager.loadTextModel(modelId: 'private-diary-prompt-not-present'),
+      throwsA(isA<ModelPreparationException>()),
+    );
+
+    expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+    expect(manager.snapshot.residentRuntimeCount, 0);
+    expect(snapshots.map((snapshot) => snapshot.operation), contains(
+      LocalAiRuntimeOperation.loadingText,
+    ));
+    await manager.dispose();
+    await subscription.cancel();
+  });
+
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
     final events = <String>[];

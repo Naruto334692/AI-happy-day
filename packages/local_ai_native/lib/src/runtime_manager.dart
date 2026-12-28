@@ -8,6 +8,44 @@ import 'whisper_runtime.dart';
 typedef LocalAiTextRuntimeFactory = LocalAiTextRuntime Function();
 typedef LocalAiSpeechRuntimeFactory = LocalAiSpeechRuntime Function();
 
+enum LocalAiRuntimeOperation {
+  idle,
+  loadingText,
+  loadingSpeech,
+  unloadingText,
+  unloadingSpeech,
+  disposing,
+  disposed,
+}
+
+/// Privacy-safe summary of local AI runtime lifecycle state.
+///
+/// Contains no prompts, diary text, transcripts, model paths or file names.
+class LocalAiRuntimeSnapshot {
+  const LocalAiRuntimeSnapshot({
+    required this.operation,
+    required this.textLoaded,
+    required this.speechLoaded,
+    required this.maxLoadedRuntimes,
+    required this.revision,
+  });
+
+  final LocalAiRuntimeOperation operation;
+  final bool textLoaded;
+  final bool speechLoaded;
+  final int maxLoadedRuntimes;
+  final int revision;
+
+  int get residentRuntimeCount =>
+      (textLoaded ? 1 : 0) + (speechLoaded ? 1 : 0);
+
+  bool get isBusy =>
+      operation != LocalAiRuntimeOperation.idle &&
+      operation != LocalAiRuntimeOperation.disposed;
+
+  bool get isDisposed => operation == LocalAiRuntimeOperation.disposed;
+}
+
 /// Owns the text and speech runtime sessions used by the local AI package.
 ///
 /// Model files are validated by [LocalModelStore.prepareModelForRuntime]
@@ -44,6 +82,10 @@ class LocalAiRuntimeManager {
 
   Future<void> _lifecycleQueue = Future<void>.value();
   Future<void>? _disposeFuture;
+  final StreamController<LocalAiRuntimeSnapshot> _stateChanges =
+      StreamController<LocalAiRuntimeSnapshot>.broadcast(sync: true);
+  LocalAiRuntimeOperation _operation = LocalAiRuntimeOperation.idle;
+  int _stateRevision = 0;
   bool _disposed = false;
 
   /// The current text runtime, or null when no text model is loaded.
@@ -55,6 +97,18 @@ class LocalAiRuntimeManager {
   bool get isTextLoaded => _textRuntime?.isLoaded ?? false;
   bool get isSpeechLoaded => _speechRuntime?.isLoaded ?? false;
 
+  /// Current state, available immediately without waiting for a stream event.
+  LocalAiRuntimeSnapshot get snapshot => LocalAiRuntimeSnapshot(
+    operation: _operation,
+    textLoaded: isTextLoaded,
+    speechLoaded: isSpeechLoaded,
+    maxLoadedRuntimes: maxLoadedRuntimes,
+    revision: _stateRevision,
+  );
+
+  /// Emits lifecycle-only state changes; no user content or file paths.
+  Stream<LocalAiRuntimeSnapshot> get stateChanges => _stateChanges.stream;
+
   /// Validates and loads a text model for llama.cpp.
   ///
   /// If a previous text model is loaded, it is disposed before the new native
@@ -64,7 +118,7 @@ class LocalAiRuntimeManager {
     int contextTokens = 4096,
     int threadCount = 4,
   }) {
-    return _withLifecycleQueue(() async {
+    return _withOperation(LocalAiRuntimeOperation.loadingText, () async {
       _ensureNotDisposed();
       final entry = await _modelStore.prepareModelForRuntime(
         modelId: modelId,
@@ -88,6 +142,7 @@ class LocalAiRuntimeManager {
         );
         _ensureNotDisposed();
         _textRuntime = candidate;
+        _publishState();
         return candidate;
       } on Object catch (error, stackTrace) {
         if (candidate != null) {
@@ -110,7 +165,7 @@ class LocalAiRuntimeManager {
     required String modelId,
     int threadCount = 4,
   }) {
-    return _withLifecycleQueue(() async {
+    return _withOperation(LocalAiRuntimeOperation.loadingSpeech, () async {
       _ensureNotDisposed();
       final entry = await _modelStore.prepareModelForRuntime(
         modelId: modelId,
@@ -130,6 +185,7 @@ class LocalAiRuntimeManager {
         await candidate.loadModel(entry.model, threadCount: threadCount);
         _ensureNotDisposed();
         _speechRuntime = candidate;
+        _publishState();
         return candidate;
       } on Object catch (error, stackTrace) {
         if (candidate != null) {
@@ -146,16 +202,14 @@ class LocalAiRuntimeManager {
 
   /// Unloads the current text model while keeping the manager reusable.
   Future<void> unloadTextModel() {
-    return _withLifecycleQueue(() async {
-      _ensureNotDisposed();
+    return _withOperation(LocalAiRuntimeOperation.unloadingText, () async {
       await _disposeTextRuntime();
     });
   }
 
   /// Unloads the current speech model while keeping the manager reusable.
   Future<void> unloadSpeechModel() {
-    return _withLifecycleQueue(() async {
-      _ensureNotDisposed();
+    return _withOperation(LocalAiRuntimeOperation.unloadingSpeech, () async {
       await _disposeSpeechRuntime();
     });
   }
@@ -185,8 +239,14 @@ class LocalAiRuntimeManager {
     }
 
     await _withLifecycleQueue(() async {
-      await capture(_disposeTextRuntime());
-      await capture(_disposeSpeechRuntime());
+      _publishState(operation: LocalAiRuntimeOperation.disposing);
+      try {
+        await capture(_disposeTextRuntime());
+        await capture(_disposeSpeechRuntime());
+      } finally {
+        _publishState(operation: LocalAiRuntimeOperation.disposed);
+        unawaited(_stateChanges.close());
+      }
     });
 
     final error = firstError;
@@ -198,13 +258,42 @@ class LocalAiRuntimeManager {
   Future<void> _disposeTextRuntime() async {
     final runtime = _textRuntime;
     _textRuntime = null;
-    if (runtime != null) await runtime.dispose();
+    if (runtime != null) {
+      _publishState();
+      await runtime.dispose();
+    }
   }
 
   Future<void> _disposeSpeechRuntime() async {
     final runtime = _speechRuntime;
     _speechRuntime = null;
-    if (runtime != null) await runtime.dispose();
+    if (runtime != null) {
+      _publishState();
+      await runtime.dispose();
+    }
+  }
+
+  Future<T> _withOperation<T>(
+    LocalAiRuntimeOperation operation,
+    Future<T> Function() action,
+  ) {
+    return _withLifecycleQueue(() async {
+      _ensureNotDisposed();
+      _publishState(operation: operation);
+      try {
+        return await action();
+      } finally {
+        if (!_disposed) {
+          _publishState(operation: LocalAiRuntimeOperation.idle);
+        }
+      }
+    });
+  }
+
+  void _publishState({LocalAiRuntimeOperation? operation}) {
+    if (operation != null) _operation = operation;
+    _stateRevision++;
+    if (!_stateChanges.isClosed) _stateChanges.add(snapshot);
   }
 
   Future<T> _withLifecycleQueue<T>(Future<T> Function() action) {
