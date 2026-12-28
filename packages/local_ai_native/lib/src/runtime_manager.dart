@@ -46,7 +46,7 @@ class LocalAiRuntimeSnapshot {
     required this.speechLoaded,
     required this.maxLoadedRuntimes,
     required this.revision,
-    required this.lastFailure,
+    this.lastFailure,
   });
 
   final LocalAiRuntimeOperation operation;

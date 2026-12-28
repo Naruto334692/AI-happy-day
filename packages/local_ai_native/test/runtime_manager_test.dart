@@ -96,6 +96,18 @@ void main() {
     return store.importModel(source: source, modelId: modelId, kind: kind);
   }
 
+  test('snapshot constructor defaults lastFailure to null', () {
+    const snapshot = LocalAiRuntimeSnapshot(
+      operation: LocalAiRuntimeOperation.idle,
+      textLoaded: false,
+      speechLoaded: false,
+      maxLoadedRuntimes: 2,
+      revision: 0,
+    );
+
+    expect(snapshot.lastFailure, isNull);
+  });
+
   test('loads a text model only after store preflight succeeds', () async {
     final entry = await importModel('text-model', LocalModelKind.text);
     final events = <String>[];
