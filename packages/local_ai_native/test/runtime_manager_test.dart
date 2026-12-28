@@ -436,9 +436,7 @@ void main() {
     expect(manager.isTextLoaded, isFalse);
   });
 
-  test(
-    'publishes privacy-safe loading and ready snapshots',
-    () async {
+  test('publishes privacy-safe loading and ready snapshots', () async {
     await importModel('text-model', LocalModelKind.text);
     final events = <String>[];
     final gate = Completer<void>();
@@ -470,9 +468,12 @@ void main() {
     expect(manager.snapshot.textLoaded, isTrue);
     expect(manager.snapshot.residentRuntimeCount, 1);
     expect(manager.snapshot.maxLoadedRuntimes, 1);
-    expect(snapshots.any(
-      (snapshot) => snapshot.operation == LocalAiRuntimeOperation.loadingText,
-    ), isTrue);
+    expect(
+      snapshots.any(
+        (snapshot) => snapshot.operation == LocalAiRuntimeOperation.loadingText,
+      ),
+      isTrue,
+    );
     expect(snapshots.last.operation, LocalAiRuntimeOperation.idle);
 
     await manager.dispose();
