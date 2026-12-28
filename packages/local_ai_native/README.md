@@ -171,12 +171,21 @@ The CMake Dart toolchain package is experimental. Real-model inference, Android/
 
 Use `LocalAiRuntimeManager` as the lifecycle owner for the text and speech
 engines. It verifies the selected model type, availability and SHA-256 before
-creating a native runtime. Same-kind replacements are serialized and unload
-the previous runtime before allocating the next model to reduce peak memory
-usage.
+creating a native runtime. All lifecycle operations share one queue, so two
+large model loads cannot start at the same time. Same-kind replacements unload
+the previous runtime before allocating the next model.
+
+By default, the manager allows two resident runtimes so text and speech can
+remain loaded together. Set `maxLoadedRuntimes: 1` on memory-constrained phones
+to unload the other engine before a new model is loaded. This is an explicit
+residency policy, not automatic device-RAM detection or a promise that a model
+will fit into available memory.
 
 ```dart
-final manager = LocalAiRuntimeManager(modelStore: modelStore);
+final manager = LocalAiRuntimeManager(
+  modelStore: modelStore,
+  maxLoadedRuntimes: 1, // Choose one resident engine for a constrained device.
+);
 
 final textRuntime = await manager.loadTextModel(
   modelId: 'diary-local-llm',

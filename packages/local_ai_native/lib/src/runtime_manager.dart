@@ -19,19 +19,30 @@ class LocalAiRuntimeManager {
     required LocalModelStore modelStore,
     LocalAiTextRuntimeFactory? textRuntimeFactory,
     LocalAiSpeechRuntimeFactory? speechRuntimeFactory,
+    int maxLoadedRuntimes = 2,
   }) : _modelStore = modelStore,
        _textRuntimeFactory = textRuntimeFactory ?? LocalAiTextRuntime.new,
-       _speechRuntimeFactory = speechRuntimeFactory ?? LocalAiSpeechRuntime.new;
+       _speechRuntimeFactory = speechRuntimeFactory ?? LocalAiSpeechRuntime.new,
+       maxLoadedRuntimes = maxLoadedRuntimes {
+    if (maxLoadedRuntimes < 1 || maxLoadedRuntimes > 2) {
+      throw ArgumentError.value(maxLoadedRuntimes, 'maxLoadedRuntimes');
+    }
+  }
 
   final LocalModelStore _modelStore;
   final LocalAiTextRuntimeFactory _textRuntimeFactory;
   final LocalAiSpeechRuntimeFactory _speechRuntimeFactory;
 
+  /// Maximum number of loaded model runtimes (1 or 2).
+  ///
+  /// Use 1 on memory-constrained devices to unload the other engine before
+  /// loading a new model. The default 2 allows both engines to stay resident.
+  final int maxLoadedRuntimes;
+
   LocalAiTextRuntime? _textRuntime;
   LocalAiSpeechRuntime? _speechRuntime;
 
-  Future<void> _textQueue = Future<void>.value();
-  Future<void> _speechQueue = Future<void>.value();
+  Future<void> _lifecycleQueue = Future<void>.value();
   Future<void>? _disposeFuture;
   bool _disposed = false;
 
@@ -61,11 +72,10 @@ class LocalAiRuntimeManager {
       );
       _ensureNotDisposed();
 
-      final previous = _textRuntime;
-      if (previous != null) {
-        await previous.dispose();
-        _textRuntime = null;
+      if (maxLoadedRuntimes == 1) {
+        await _disposeSpeechRuntime();
       }
+      await _disposeTextRuntime();
       _ensureNotDisposed();
 
       LocalAiTextRuntime? candidate;
@@ -108,11 +118,10 @@ class LocalAiRuntimeManager {
       );
       _ensureNotDisposed();
 
-      final previous = _speechRuntime;
-      if (previous != null) {
-        await previous.dispose();
-        _speechRuntime = null;
+      if (maxLoadedRuntimes == 1) {
+        await _disposeTextRuntime();
       }
+      await _disposeSpeechRuntime();
       _ensureNotDisposed();
 
       LocalAiSpeechRuntime? candidate;
@@ -139,10 +148,7 @@ class LocalAiRuntimeManager {
   Future<void> unloadTextModel() {
     return _withTextQueue(() async {
       _ensureNotDisposed();
-      final runtime = _textRuntime;
-      if (runtime == null) return;
-      await runtime.dispose();
-      _textRuntime = null;
+      await _disposeTextRuntime();
     });
   }
 
@@ -150,10 +156,7 @@ class LocalAiRuntimeManager {
   Future<void> unloadSpeechModel() {
     return _withSpeechQueue(() async {
       _ensureNotDisposed();
-      final runtime = _speechRuntime;
-      if (runtime == null) return;
-      await runtime.dispose();
-      _speechRuntime = null;
+      await _disposeSpeechRuntime();
     });
   }
 
@@ -181,24 +184,10 @@ class LocalAiRuntimeManager {
       }
     }
 
-    await Future.wait([
-      capture(
-        _withTextQueue(() async {
-          final runtime = _textRuntime;
-          if (runtime == null) return;
-          await runtime.dispose();
-          _textRuntime = null;
-        }),
-      ),
-      capture(
-        _withSpeechQueue(() async {
-          final runtime = _speechRuntime;
-          if (runtime == null) return;
-          await runtime.dispose();
-          _speechRuntime = null;
-        }),
-      ),
-    ]);
+    await _withLifecycleQueue(() async {
+      await capture(_disposeTextRuntime());
+      await capture(_disposeSpeechRuntime());
+    });
 
     final error = firstError;
     if (error != null) {
@@ -206,24 +195,22 @@ class LocalAiRuntimeManager {
     }
   }
 
-  Future<T> _withTextQueue<T>(Future<T> Function() action) {
-    final previous = _textQueue;
-    final release = Completer<void>();
-    _textQueue = release.future;
-    return () async {
-      await previous;
-      try {
-        return await action();
-      } finally {
-        release.complete();
-      }
-    }();
+  Future<void> _disposeTextRuntime() async {
+    final runtime = _textRuntime;
+    _textRuntime = null;
+    if (runtime != null) await runtime.dispose();
   }
 
-  Future<T> _withSpeechQueue<T>(Future<T> Function() action) {
-    final previous = _speechQueue;
+  Future<void> _disposeSpeechRuntime() async {
+    final runtime = _speechRuntime;
+    _speechRuntime = null;
+    if (runtime != null) await runtime.dispose();
+  }
+
+  Future<T> _withLifecycleQueue<T>(Future<T> Function() action) {
+    final previous = _lifecycleQueue;
     final release = Completer<void>();
-    _speechQueue = release.future;
+    _lifecycleQueue = release.future;
     return () async {
       await previous;
       try {

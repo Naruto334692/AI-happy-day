@@ -295,6 +295,84 @@ void main() {
     await manager.dispose();
   });
 
+  test('single-runtime policy unloads the other engine before loading', () async {
+    await importModel('text-model', LocalModelKind.text);
+    await importModel('speech-model', LocalModelKind.speech);
+    final events = <String>[];
+    _FakeTextRuntime? textRuntime;
+    _FakeSpeechRuntime? speechRuntime;
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      maxLoadedRuntimes: 1,
+      textRuntimeFactory: () {
+        textRuntime = _FakeTextRuntime(events);
+        return textRuntime!;
+      },
+      speechRuntimeFactory: () {
+        speechRuntime = _FakeSpeechRuntime(events);
+        return speechRuntime!;
+      },
+    );
+
+    await manager.loadTextModel(modelId: 'text-model');
+    await manager.loadSpeechModel(modelId: 'speech-model');
+
+    expect(textRuntime?.disposeCalls, 1);
+    expect(manager.textRuntime, isNull);
+    expect(manager.speechRuntime, same(speechRuntime));
+    expect(manager.isSpeechLoaded, isTrue);
+    expect(events, [
+      'text.load.start',
+      'text.load.done',
+      'text.dispose',
+      'speech.load.start',
+      'speech.load.done',
+    ]);
+
+    await manager.dispose();
+  });
+
+  test('global lifecycle queue serializes loads across engines', () async {
+    await importModel('text-model', LocalModelKind.text);
+    await importModel('speech-model', LocalModelKind.speech);
+    final events = <String>[];
+    final gate = Completer<void>();
+    final textRuntime = _FakeTextRuntime(events, loadGate: gate);
+    final speechRuntime = _FakeSpeechRuntime(events);
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => textRuntime,
+      speechRuntimeFactory: () => speechRuntime,
+    );
+
+    final textLoad = manager.loadTextModel(modelId: 'text-model');
+    while (!events.contains('text.load.start')) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    final speechLoad = manager.loadSpeechModel(modelId: 'speech-model');
+
+    expect(events, ['text.load.start']);
+    gate.complete();
+    await Future.wait([textLoad, speechLoad]);
+
+    expect(events.indexOf('text.load.done'), lessThan(events.indexOf('speech.load.start')));
+    expect(manager.textRuntime, same(textRuntime));
+    expect(manager.speechRuntime, same(speechRuntime));
+
+    await manager.dispose();
+  });
+
+  test('rejects invalid runtime residency limits', () async {
+    expect(
+      () => LocalAiRuntimeManager(modelStore: store, maxLoadedRuntimes: 0),
+      throwsArgumentError,
+    );
+    expect(
+      () => LocalAiRuntimeManager(modelStore: store, maxLoadedRuntimes: 3),
+      throwsArgumentError,
+    );
+  });
+
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
     final events = <String>[];
