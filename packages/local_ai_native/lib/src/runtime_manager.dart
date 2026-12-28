@@ -330,8 +330,7 @@ class LocalAiRuntimeManager {
   LocalAiRuntimeFailure _classifyFailure(Object error) {
     if (error is ModelPreparationException) {
       return switch (error.failure) {
-        ModelPreparationFailure.notFound =>
-          LocalAiRuntimeFailure.modelNotFound,
+        ModelPreparationFailure.notFound => LocalAiRuntimeFailure.modelNotFound,
         ModelPreparationFailure.wrongKind =>
           LocalAiRuntimeFailure.wrongModelKind,
         ModelPreparationFailure.unavailable =>
