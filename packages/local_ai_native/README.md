@@ -201,3 +201,17 @@ await manager.dispose();
 For Whisper, use `loadSpeechModel(modelId: ...)`. The manager also allows
 injected runtime factories for deterministic lifecycle tests. Manager
 `dispose()` is idempotent and prevents later loads.
+
+
+## Privacy-safe runtime failure state
+
+`LocalAiRuntimeSnapshot.lastFailure` contains only a stable
+`LocalAiRuntimeFailure` enum. It distinguishes missing/wrong/corrupt models,
+invalid settings, out-of-memory, unavailable native engines, cancellation and
+other native/lifecycle failures. The manager deliberately does not copy an
+exception message, prompt, diary text, transcript, model path or filename into
+the snapshot stream. A new runtime operation clears the previous failure;
+a failed operation sets a new safe category before returning to idle.
+
+Use the enum to display a localized, generic message in the UI. Do not display
+or export raw exception strings as diagnostics.

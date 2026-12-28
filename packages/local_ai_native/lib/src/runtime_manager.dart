@@ -3,6 +3,7 @@ import 'dart:async';
 import 'llm_runtime.dart';
 import 'model_importer.dart';
 import 'model_store.dart';
+import 'native_status.dart';
 import 'whisper_runtime.dart';
 
 typedef LocalAiTextRuntimeFactory = LocalAiTextRuntime Function();
@@ -18,6 +19,23 @@ enum LocalAiRuntimeOperation {
   disposed,
 }
 
+/// Safe failure categories; raw exception messages are never stored in state.
+enum LocalAiRuntimeFailure {
+  modelNotFound,
+  wrongModelKind,
+  modelUnavailable,
+  modelIntegrityMismatch,
+  invalidConfiguration,
+  invalidModel,
+  outOfMemory,
+  nativeEngineUnavailable,
+  nativeBusy,
+  cancelled,
+  invalidState,
+  nativeFailure,
+  unexpectedFailure,
+}
+
 /// Privacy-safe summary of local AI runtime lifecycle state.
 ///
 /// Contains no prompts, diary text, transcripts, model paths or file names.
@@ -28,6 +46,7 @@ class LocalAiRuntimeSnapshot {
     required this.speechLoaded,
     required this.maxLoadedRuntimes,
     required this.revision,
+    required this.lastFailure,
   });
 
   final LocalAiRuntimeOperation operation;
@@ -35,6 +54,7 @@ class LocalAiRuntimeSnapshot {
   final bool speechLoaded;
   final int maxLoadedRuntimes;
   final int revision;
+  final LocalAiRuntimeFailure? lastFailure;
 
   int get residentRuntimeCount => (textLoaded ? 1 : 0) + (speechLoaded ? 1 : 0);
 
@@ -85,6 +105,7 @@ class LocalAiRuntimeManager {
       StreamController<LocalAiRuntimeSnapshot>.broadcast(sync: true);
   LocalAiRuntimeOperation _operation = LocalAiRuntimeOperation.idle;
   int _stateRevision = 0;
+  LocalAiRuntimeFailure? _lastFailure;
   bool _disposed = false;
 
   /// The current text runtime, or null when no text model is loaded.
@@ -103,6 +124,7 @@ class LocalAiRuntimeManager {
     speechLoaded: isSpeechLoaded,
     maxLoadedRuntimes: maxLoadedRuntimes,
     revision: _stateRevision,
+    lastFailure: _lastFailure,
   );
 
   /// Emits lifecycle-only state changes; no user content or file paths.
@@ -234,6 +256,7 @@ class LocalAiRuntimeManager {
       } on Object catch (error, stackTrace) {
         firstError ??= error;
         firstStackTrace ??= stackTrace;
+        _publishState(failure: _classifyFailure(error));
       }
     }
 
@@ -278,9 +301,12 @@ class LocalAiRuntimeManager {
   ) {
     return _withLifecycleQueue(() async {
       _ensureNotDisposed();
-      _publishState(operation: operation);
+      _publishState(operation: operation, clearFailure: true);
       try {
         return await action();
+      } on Object catch (error, stackTrace) {
+        _publishState(failure: _classifyFailure(error));
+        Error.throwWithStackTrace(error, stackTrace);
       } finally {
         if (!_disposed) {
           _publishState(operation: LocalAiRuntimeOperation.idle);
@@ -289,10 +315,55 @@ class LocalAiRuntimeManager {
     });
   }
 
-  void _publishState({LocalAiRuntimeOperation? operation}) {
+  void _publishState({
+    LocalAiRuntimeOperation? operation,
+    LocalAiRuntimeFailure? failure,
+    bool clearFailure = false,
+  }) {
     if (operation != null) _operation = operation;
+    if (clearFailure) _lastFailure = null;
+    if (failure != null) _lastFailure = failure;
     _stateRevision++;
     if (!_stateChanges.isClosed) _stateChanges.add(snapshot);
+  }
+
+  LocalAiRuntimeFailure _classifyFailure(Object error) {
+    if (error is ModelPreparationException) {
+      return switch (error.failure) {
+        ModelPreparationFailure.notFound =>
+          LocalAiRuntimeFailure.modelNotFound,
+        ModelPreparationFailure.wrongKind =>
+          LocalAiRuntimeFailure.wrongModelKind,
+        ModelPreparationFailure.unavailable =>
+          LocalAiRuntimeFailure.modelUnavailable,
+        ModelPreparationFailure.integrityMismatch =>
+          LocalAiRuntimeFailure.modelIntegrityMismatch,
+      };
+    }
+
+    if (error is LocalAiException) {
+      return switch (error.status) {
+        LocalAiStatus.modelNotFound => LocalAiRuntimeFailure.modelNotFound,
+        LocalAiStatus.modelInvalid => LocalAiRuntimeFailure.invalidModel,
+        LocalAiStatus.outOfMemory => LocalAiRuntimeFailure.outOfMemory,
+        LocalAiStatus.engineNotLinked =>
+          LocalAiRuntimeFailure.nativeEngineUnavailable,
+        LocalAiStatus.busy => LocalAiRuntimeFailure.nativeBusy,
+        LocalAiStatus.cancelled => LocalAiRuntimeFailure.cancelled,
+        LocalAiStatus.invalidArgument =>
+          LocalAiRuntimeFailure.invalidConfiguration,
+        LocalAiStatus.invalidState => LocalAiRuntimeFailure.invalidState,
+        _ => LocalAiRuntimeFailure.nativeFailure,
+      };
+    }
+
+    if (error is ArgumentError) {
+      return LocalAiRuntimeFailure.invalidConfiguration;
+    }
+    if (error is StateError) {
+      return LocalAiRuntimeFailure.invalidState;
+    }
+    return LocalAiRuntimeFailure.unexpectedFailure;
   }
 
   Future<T> _withLifecycleQueue<T>(Future<T> Function() action) {

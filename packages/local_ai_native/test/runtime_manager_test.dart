@@ -166,6 +166,7 @@ void main() {
 
     expect(factoryCalls, 0);
     expect(manager.textRuntime, isNull);
+    expect(manager.snapshot.lastFailure, LocalAiRuntimeFailure.wrongModelKind);
     await manager.dispose();
   });
 
@@ -505,6 +506,58 @@ void main() {
       await subscription.cancel();
     },
   );
+
+  test('exposes only a safe failure category for native load errors', () async {
+    await importModel('oom-model', LocalModelKind.text);
+    const privateMessage = 'private diary passage must never enter runtime state';
+    final fake = _FakeTextRuntime(
+      <String>[],
+      loadError: const LocalAiException(
+        LocalAiStatus.outOfMemory,
+        message: privateMessage,
+      ),
+    );
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => fake,
+    );
+
+    await expectLater(
+      manager.loadTextModel(modelId: 'oom-model'),
+      throwsA(
+        isA<LocalAiException>().having(
+          (error) => error.status,
+          'status',
+          LocalAiStatus.outOfMemory,
+        ),
+      ),
+    );
+
+    expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+    expect(manager.snapshot.lastFailure, LocalAiRuntimeFailure.outOfMemory);
+    expect(manager.snapshot.toString(), isNot(contains(privateMessage)));
+    expect(fake.disposeCalls, 1);
+    await manager.dispose();
+  });
+
+  test('clears the previous failure when the next operation succeeds', () async {
+    await importModel('valid-model', LocalModelKind.text);
+    final fake = _FakeTextRuntime(<String>[]);
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => fake,
+    );
+
+    await expectLater(
+      manager.loadTextModel(modelId: 'missing-model'),
+      throwsA(isA<ModelPreparationException>()),
+    );
+    expect(manager.snapshot.lastFailure, LocalAiRuntimeFailure.modelNotFound);
+
+    await manager.loadTextModel(modelId: 'valid-model');
+    expect(manager.snapshot.lastFailure, isNull);
+    await manager.dispose();
+  });
 
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
