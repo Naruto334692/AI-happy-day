@@ -36,8 +36,7 @@ class LocalAiRuntimeSnapshot {
   final int maxLoadedRuntimes;
   final int revision;
 
-  int get residentRuntimeCount =>
-      (textLoaded ? 1 : 0) + (speechLoaded ? 1 : 0);
+  int get residentRuntimeCount => (textLoaded ? 1 : 0) + (speechLoaded ? 1 : 0);
 
   bool get isBusy =>
       operation != LocalAiRuntimeOperation.idle &&

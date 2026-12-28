@@ -436,7 +436,9 @@ void main() {
     expect(manager.isTextLoaded, isFalse);
   });
 
-  test('publishes privacy-safe loading and ready snapshots', () async {
+  test(
+    'publishes privacy-safe loading and ready snapshots',
+    () async {
     await importModel('text-model', LocalModelKind.text);
     final events = <String>[];
     final gate = Completer<void>();
