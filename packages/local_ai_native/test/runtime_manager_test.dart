@@ -298,41 +298,42 @@ void main() {
   test(
     'single-runtime policy unloads the other engine before loading',
     () async {
-    await importModel('text-model', LocalModelKind.text);
-    await importModel('speech-model', LocalModelKind.speech);
-    final events = <String>[];
-    _FakeTextRuntime? textRuntime;
-    _FakeSpeechRuntime? speechRuntime;
-    final manager = LocalAiRuntimeManager(
-      modelStore: store,
-      maxLoadedRuntimes: 1,
-      textRuntimeFactory: () {
-        textRuntime = _FakeTextRuntime(events);
-        return textRuntime!;
-      },
-      speechRuntimeFactory: () {
-        speechRuntime = _FakeSpeechRuntime(events);
-        return speechRuntime!;
-      },
-    );
+      await importModel('text-model', LocalModelKind.text);
+      await importModel('speech-model', LocalModelKind.speech);
+      final events = <String>[];
+      _FakeTextRuntime? textRuntime;
+      _FakeSpeechRuntime? speechRuntime;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        maxLoadedRuntimes: 1,
+        textRuntimeFactory: () {
+          textRuntime = _FakeTextRuntime(events);
+          return textRuntime!;
+        },
+        speechRuntimeFactory: () {
+          speechRuntime = _FakeSpeechRuntime(events);
+          return speechRuntime!;
+        },
+      );
 
-    await manager.loadTextModel(modelId: 'text-model');
-    await manager.loadSpeechModel(modelId: 'speech-model');
+      await manager.loadTextModel(modelId: 'text-model');
+      await manager.loadSpeechModel(modelId: 'speech-model');
 
-    expect(textRuntime?.disposeCalls, 1);
-    expect(manager.textRuntime, isNull);
-    expect(manager.speechRuntime, same(speechRuntime));
-    expect(manager.isSpeechLoaded, isTrue);
-    expect(events, [
-      'text.load.start',
-      'text.load.done',
-      'text.dispose',
-      'speech.load.start',
-      'speech.load.done',
-    ]);
+      expect(textRuntime?.disposeCalls, 1);
+      expect(manager.textRuntime, isNull);
+      expect(manager.speechRuntime, same(speechRuntime));
+      expect(manager.isSpeechLoaded, isTrue);
+      expect(events, [
+        'text.load.start',
+        'text.load.done',
+        'text.dispose',
+        'speech.load.start',
+        'speech.load.done',
+      ]);
 
-    await manager.dispose();
-  });
+      await manager.dispose();
+    },
+  );
 
   test('global lifecycle queue serializes loads across engines', () async {
     await importModel('text-model', LocalModelKind.text);
@@ -357,7 +358,10 @@ void main() {
     gate.complete();
     await Future.wait([textLoad, speechLoad]);
 
-    expect(events.indexOf('text.load.done'), lessThan(events.indexOf('speech.load.start')));
+    expect(
+      events.indexOf('text.load.done'),
+      lessThan(events.indexOf('speech.load.start')),
+    );
     expect(manager.textRuntime, same(textRuntime));
     expect(manager.speechRuntime, same(speechRuntime));
 
