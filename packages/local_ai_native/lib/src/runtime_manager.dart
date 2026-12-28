@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'llm_runtime.dart';
 import 'model_importer.dart';
@@ -47,6 +48,8 @@ class LocalAiRuntimeSnapshot {
     required this.maxLoadedRuntimes,
     required this.revision,
     this.lastFailure,
+    this.textGenerationActive = false,
+    this.speechTranscriptionActive = false,
   });
 
   final LocalAiRuntimeOperation operation;
@@ -55,12 +58,16 @@ class LocalAiRuntimeSnapshot {
   final int maxLoadedRuntimes;
   final int revision;
   final LocalAiRuntimeFailure? lastFailure;
+  final bool textGenerationActive;
+  final bool speechTranscriptionActive;
 
   int get residentRuntimeCount => (textLoaded ? 1 : 0) + (speechLoaded ? 1 : 0);
 
   bool get isBusy =>
-      operation != LocalAiRuntimeOperation.idle &&
-      operation != LocalAiRuntimeOperation.disposed;
+      (operation != LocalAiRuntimeOperation.idle &&
+          operation != LocalAiRuntimeOperation.disposed) ||
+      textGenerationActive ||
+      speechTranscriptionActive;
 
   bool get isDisposed => operation == LocalAiRuntimeOperation.disposed;
 }
@@ -107,6 +114,8 @@ class LocalAiRuntimeManager {
   int _stateRevision = 0;
   LocalAiRuntimeFailure? _lastFailure;
   bool _disposed = false;
+  bool _textGenerationActive = false;
+  bool _speechTranscriptionActive = false;
 
   /// The current text runtime, or null when no text model is loaded.
   LocalAiTextRuntime? get textRuntime => _textRuntime;
@@ -125,6 +134,8 @@ class LocalAiRuntimeManager {
     maxLoadedRuntimes: maxLoadedRuntimes,
     revision: _stateRevision,
     lastFailure: _lastFailure,
+    textGenerationActive: _textGenerationActive,
+    speechTranscriptionActive: _speechTranscriptionActive,
   );
 
   /// Emits lifecycle-only state changes; no user content or file paths.
@@ -219,6 +230,92 @@ class LocalAiRuntimeManager {
         Error.throwWithStackTrace(error, stackTrace);
       }
     });
+  }
+
+  /// Streams local text generation through the managed LLaMA runtime.
+  ///
+  /// The prompt is forwarded to the local runtime and is never copied into
+  /// lifecycle snapshots or diagnostic state.
+  Stream<LocalAiGenerationEvent> generateText(
+    String prompt, {
+    int maxTokens = 512,
+  }) async* {
+    _ensureNotDisposed();
+    final runtime = _textRuntime;
+    if (runtime == null || !runtime.isLoaded) {
+      throw StateError('Load a local text model before generating text.');
+    }
+    if (_textGenerationActive) {
+      throw StateError('Text generation is already active.');
+    }
+
+    _textGenerationActive = true;
+    _publishState(clearFailure: true);
+    try {
+      yield* runtime.generate(prompt, maxTokens: maxTokens);
+    } on Object catch (error, stackTrace) {
+      _publishState(failure: _classifyFailure(error));
+      Error.throwWithStackTrace(error, stackTrace);
+    } finally {
+      _textGenerationActive = false;
+      _publishState();
+    }
+  }
+
+  /// Transcribes local mono float32 PCM through the managed Whisper runtime.
+  ///
+  /// Audio and transcript contents are returned to the caller but are never
+  /// copied into lifecycle snapshots or diagnostic state.
+  Future<List<LocalAiSpeechSegment>> transcribeSpeech(
+    Float32List pcm16kMono, {
+    String language = 'auto',
+  }) async {
+    _ensureNotDisposed();
+    final runtime = _speechRuntime;
+    if (runtime == null || !runtime.isLoaded) {
+      throw StateError('Load a local speech model before transcribing audio.');
+    }
+    if (_speechTranscriptionActive) {
+      throw StateError('Speech transcription is already active.');
+    }
+
+    _speechTranscriptionActive = true;
+    _publishState(clearFailure: true);
+    try {
+      return await runtime.transcribe(pcm16kMono, language: language);
+    } on Object catch (error, stackTrace) {
+      _publishState(failure: _classifyFailure(error));
+      Error.throwWithStackTrace(error, stackTrace);
+    } finally {
+      _speechTranscriptionActive = false;
+      _publishState();
+    }
+  }
+
+  /// Requests cancellation of the current text generation, if any.
+  Future<void> cancelTextGeneration() async {
+    _ensureNotDisposed();
+    final runtime = _textRuntime;
+    if (runtime == null) return;
+    try {
+      await runtime.cancel();
+    } on Object catch (error, stackTrace) {
+      _publishState(failure: _classifyFailure(error));
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+
+  /// Requests cancellation of the current speech transcription, if any.
+  Future<void> cancelSpeechTranscription() async {
+    _ensureNotDisposed();
+    final runtime = _speechRuntime;
+    if (runtime == null) return;
+    try {
+      await runtime.cancel();
+    } on Object catch (error, stackTrace) {
+      _publishState(failure: _classifyFailure(error));
+      Error.throwWithStackTrace(error, stackTrace);
+    }
   }
 
   /// Unloads the current text model while keeping the manager reusable.

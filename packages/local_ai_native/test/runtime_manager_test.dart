@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:local_ai_native/local_ai_native.dart';
 import 'package:path/path.dart' as p;
@@ -15,6 +16,9 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
   LocalModelFile? loadedModel;
   bool _loaded = false;
   int disposeCalls = 0;
+  int cancelCalls = 0;
+  String? receivedPrompt;
+  Completer<void>? generationGate;
 
   @override
   bool get isLoaded => _loaded;
@@ -34,6 +38,25 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
   }
 
   @override
+  Stream<LocalAiGenerationEvent> generate(
+    String prompt, {
+    int maxTokens = 512,
+  }) async* {
+    receivedPrompt = prompt;
+    yield const LocalAiGenerationEvent(
+      LocalAiGenerationEventType.text,
+      text: 'local answer',
+    );
+    await generationGate?.future;
+    yield const LocalAiGenerationEvent(LocalAiGenerationEventType.complete);
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancelCalls++;
+  }
+
+  @override
   Future<void> dispose() async {
     disposeCalls++;
     _loaded = false;
@@ -49,6 +72,10 @@ class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
   LocalModelFile? loadedModel;
   bool _loaded = false;
   int disposeCalls = 0;
+  int cancelCalls = 0;
+  Float32List? receivedSamples;
+  String? receivedLanguage;
+  Completer<void>? transcriptionGate;
 
   @override
   bool get isLoaded => _loaded;
@@ -59,6 +86,28 @@ class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
     loadedModel = model;
     _loaded = true;
     events.add('speech.load.done');
+  }
+
+  @override
+  Future<List<LocalAiSpeechSegment>> transcribe(
+    Float32List pcm16kMono, {
+    String language = 'auto',
+  }) async {
+    receivedSamples = Float32List.fromList(pcm16kMono);
+    receivedLanguage = language;
+    await transcriptionGate?.future;
+    return const [
+      LocalAiSpeechSegment(
+        startMs: 0,
+        endMs: 250,
+        text: 'recognized local speech',
+      ),
+    ];
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancelCalls++;
   }
 
   @override
@@ -574,6 +623,94 @@ void main() {
       await manager.dispose();
     },
   );
+
+  test('manager streams text and exposes activity without prompt content', () async {
+    await importModel('text-model', LocalModelKind.text);
+    final gate = Completer<void>();
+    final fake = _FakeTextRuntime(<String>[])..generationGate = gate;
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => fake,
+    );
+    await manager.loadTextModel(modelId: 'text-model');
+
+    const privatePrompt = 'private diary words must stay out of diagnostics';
+    final generated = manager.generateText(privatePrompt).toList();
+    while (!manager.snapshot.textGenerationActive) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(manager.snapshot.isBusy, isTrue);
+    expect(manager.snapshot.textGenerationActive, isTrue);
+    expect(manager.snapshot.toString(), isNot(contains(privatePrompt)));
+
+    gate.complete();
+    final events = await generated;
+
+    expect(fake.receivedPrompt, privatePrompt);
+    expect(events.map((event) => event.type), [
+      LocalAiGenerationEventType.text,
+      LocalAiGenerationEventType.complete,
+    ]);
+    expect(manager.snapshot.textGenerationActive, isFalse);
+    expect(manager.snapshot.isBusy, isFalse);
+
+    await manager.dispose();
+  });
+
+  test('manager transcribes PCM and keeps transcript out of diagnostics', () async {
+    await importModel('speech-model', LocalModelKind.speech);
+    final gate = Completer<void>();
+    final fake = _FakeSpeechRuntime(<String>[])..transcriptionGate = gate;
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      speechRuntimeFactory: () => fake,
+    );
+    await manager.loadSpeechModel(modelId: 'speech-model');
+
+    final samples = Float32List.fromList([0.1, -0.2, 0.3]);
+    final transcription = manager.transcribeSpeech(samples, language: 'ru');
+    while (!manager.snapshot.speechTranscriptionActive) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(manager.snapshot.isBusy, isTrue);
+    expect(manager.snapshot.speechTranscriptionActive, isTrue);
+    expect(manager.snapshot.toString(), isNot(contains('recognized local speech')));
+
+    gate.complete();
+    final segments = await transcription;
+
+    expect(fake.receivedSamples, samples);
+    expect(fake.receivedLanguage, 'ru');
+    expect(segments.single.text, 'recognized local speech');
+    expect(manager.snapshot.speechTranscriptionActive, isFalse);
+    expect(manager.snapshot.isBusy, isFalse);
+    expect(manager.snapshot.toString(), isNot(contains('recognized local speech')));
+
+    await manager.dispose();
+  });
+
+  test('manager forwards cancellation to both local runtimes', () async {
+    final textEntry = await importModel('text-model', LocalModelKind.text);
+    final speechEntry = await importModel('speech-model', LocalModelKind.speech);
+    final textFake = _FakeTextRuntime(<String>[]);
+    final speechFake = _FakeSpeechRuntime(<String>[]);
+    final manager = LocalAiRuntimeManager(
+      modelStore: store,
+      textRuntimeFactory: () => textFake,
+      speechRuntimeFactory: () => speechFake,
+    );
+
+    await manager.loadTextModel(modelId: textEntry.modelId);
+    await manager.loadSpeechModel(modelId: speechEntry.modelId);
+    await manager.cancelTextGeneration();
+    await manager.cancelSpeechTranscription();
+
+    expect(textFake.cancelCalls, 1);
+    expect(speechFake.cancelCalls, 1);
+    await manager.dispose();
+  });
 
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
