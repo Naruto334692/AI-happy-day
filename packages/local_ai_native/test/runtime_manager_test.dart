@@ -483,24 +483,28 @@ void main() {
     await subscription.cancel();
   });
 
-  test('returns to idle after a failed preflight without leaking content', () async {
-    final manager = LocalAiRuntimeManager(modelStore: store);
-    final snapshots = <LocalAiRuntimeSnapshot>[];
-    final subscription = manager.stateChanges.listen(snapshots.add);
+  test(
+    'returns to idle after a failed preflight without leaking content',
+    () async {
+      final manager = LocalAiRuntimeManager(modelStore: store);
+      final snapshots = <LocalAiRuntimeSnapshot>[];
+      final subscription = manager.stateChanges.listen(snapshots.add);
 
-    await expectLater(
-      manager.loadTextModel(modelId: 'private-diary-prompt-not-present'),
-      throwsA(isA<ModelPreparationException>()),
-    );
+      await expectLater(
+        manager.loadTextModel(modelId: 'private-diary-prompt-not-present'),
+        throwsA(isA<ModelPreparationException>()),
+      );
 
-    expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
-    expect(manager.snapshot.residentRuntimeCount, 0);
-    expect(snapshots.map((snapshot) => snapshot.operation), contains(
-      LocalAiRuntimeOperation.loadingText,
-    ));
-    await manager.dispose();
-    await subscription.cancel();
-  });
+      expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+      expect(manager.snapshot.residentRuntimeCount, 0);
+      expect(
+        snapshots.map((snapshot) => snapshot.operation),
+        contains(LocalAiRuntimeOperation.loadingText),
+      );
+      await manager.dispose();
+      await subscription.cancel();
+    },
+  );
 
   test('dispose is idempotent and blocks future model loads', () async {
     await importModel('text-model', LocalModelKind.text);
