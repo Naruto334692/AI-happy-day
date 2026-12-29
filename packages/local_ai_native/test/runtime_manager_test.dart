@@ -54,6 +54,14 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
   @override
   Future<void> cancel() async {
     cancelCalls++;
+    final gate = generationGate;
+    if (gate != null && !gate.isCompleted) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 30), () {
+          if (!gate.isCompleted) gate.complete();
+        }),
+      );
+    }
   }
 
   @override
@@ -116,6 +124,14 @@ class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
   @override
   Future<void> cancel() async {
     cancelCalls++;
+    final gate = transcriptionGate;
+    if (gate != null && !gate.isCompleted) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 30), () {
+          if (!gate.isCompleted) gate.complete();
+        }),
+      );
+    }
   }
 
   @override
@@ -742,6 +758,83 @@ void main() {
     expect(speechFake.cancelCalls, 1);
     await manager.dispose();
   });
+
+  test(
+    'cancellation waits until text and speech inference wrappers finish',
+    () async {
+      final textEntry = await importModel('text-model', LocalModelKind.text);
+      final speechEntry = await importModel(
+        'speech-model',
+        LocalModelKind.speech,
+      );
+      final textGate = Completer<void>();
+      final speechGate = Completer<void>();
+      final textFake = _FakeTextRuntime(<String>[])
+        ..generationGate = textGate;
+      final speechFake = _FakeSpeechRuntime(<String>[])
+        ..transcriptionGate = speechGate;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () => textFake,
+        speechRuntimeFactory: () => speechFake,
+      );
+
+      await manager.loadTextModel(modelId: textEntry.modelId);
+      await manager.loadSpeechModel(modelId: speechEntry.modelId);
+
+      var generationFinished = false;
+      final generation = manager
+          .generateText('private cancellation test prompt')
+          .toList()
+          .whenComplete(() => generationFinished = true);
+      while (!manager.snapshot.textGenerationActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      var transcriptionFinished = false;
+      final transcription = manager
+          .transcribeSpeech(
+            Float32List.fromList([0.1, -0.1, 0.2]),
+            language: 'ru',
+          )
+          .whenComplete(() => transcriptionFinished = true);
+      while (!manager.snapshot.speechTranscriptionActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      var textCancellationFinished = false;
+      var speechCancellationFinished = false;
+      final textCancellation = manager
+          .cancelTextGeneration()
+          .whenComplete(() => textCancellationFinished = true);
+      final speechCancellation = manager
+          .cancelSpeechTranscription()
+          .whenComplete(() => speechCancellationFinished = true);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(textFake.cancelCalls, 1);
+      expect(speechFake.cancelCalls, 1);
+      expect(textCancellationFinished, isFalse);
+      expect(speechCancellationFinished, isFalse);
+      expect(generationFinished, isFalse);
+      expect(transcriptionFinished, isFalse);
+      expect(manager.snapshot.textGenerationActive, isTrue);
+      expect(manager.snapshot.speechTranscriptionActive, isTrue);
+
+      await Future.wait([textCancellation, speechCancellation]);
+      await Future.wait([generation, transcription]);
+
+      expect(textCancellationFinished, isTrue);
+      expect(speechCancellationFinished, isTrue);
+      expect(generationFinished, isTrue);
+      expect(transcriptionFinished, isTrue);
+      expect(manager.snapshot.textGenerationActive, isFalse);
+      expect(manager.snapshot.speechTranscriptionActive, isFalse);
+      expect(manager.snapshot.isBusy, isFalse);
+
+      await manager.dispose();
+    },
+  );
 
   test(
     'dispose clears active inference flags before the terminal snapshot',

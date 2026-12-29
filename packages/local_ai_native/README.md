@@ -151,6 +151,8 @@ the model is handed to native code.
 
 The speech input contract is mono float32 PCM, 16 kHz, and no more than 30 seconds per chunk. Audio decoding/resampling and secure file selection belong to the app layer.
 
+Use `cancelTextGeneration()` or `cancelSpeechTranscription()` on the manager to stop active work. A successful cancellation call waits for the managed generation stream or transcription future to finish, not merely for the native cancellation request to be accepted. If the native runtime cannot accept cancellation, the method reports the failure and does not claim that the inference has stopped.
+
 ## Build and validate
 
 From this directory:

@@ -320,28 +320,44 @@ class LocalAiRuntimeManager {
     }
   }
 
-  /// Requests cancellation of the current text generation, if any.
+  /// Cancels text generation and waits for its managed stream to finish.
+  ///
+  /// The native runtime acknowledges the cancellation request first. This
+  /// method then waits until the manager's generation wrapper has drained its
+  /// terminal event and completed its finally block.
   Future<void> cancelTextGeneration() async {
     _ensureNotDisposed();
     final runtime = _textRuntime;
+    final inferenceDone = _textGenerationDone;
     if (runtime == null) return;
     try {
       await runtime.cancel();
+      if (inferenceDone != null) await inferenceDone.future;
     } on Object catch (error, stackTrace) {
-      _publishState(failure: _classifyFailure(error));
+      if (!_disposed) {
+        _publishState(failure: _classifyFailure(error));
+      }
       Error.throwWithStackTrace(error, stackTrace);
     }
   }
 
-  /// Requests cancellation of the current speech transcription, if any.
+  /// Cancels speech transcription and waits for its managed future to finish.
+  ///
+  /// A native cancellation acknowledgement is not itself completion: the
+  /// transcription worker must still return and the manager wrapper must run
+  /// its finally block before this method completes.
   Future<void> cancelSpeechTranscription() async {
     _ensureNotDisposed();
     final runtime = _speechRuntime;
+    final inferenceDone = _speechTranscriptionDone;
     if (runtime == null) return;
     try {
       await runtime.cancel();
+      if (inferenceDone != null) await inferenceDone.future;
     } on Object catch (error, stackTrace) {
-      _publishState(failure: _classifyFailure(error));
+      if (!_disposed) {
+        _publishState(failure: _classifyFailure(error));
+      }
       Error.throwWithStackTrace(error, stackTrace);
     }
   }
