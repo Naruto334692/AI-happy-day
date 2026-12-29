@@ -879,12 +879,12 @@ void main() {
 
       var textUnloadFinished = false;
       var speechUnloadFinished = false;
-      final textUnload = manager
-          .unloadTextModel()
-          .whenComplete(() => textUnloadFinished = true);
-      final speechUnload = manager
-          .unloadSpeechModel()
-          .whenComplete(() => speechUnloadFinished = true);
+      final textUnload = manager.unloadTextModel().whenComplete(
+        () => textUnloadFinished = true,
+      );
+      final speechUnload = manager.unloadSpeechModel().whenComplete(
+        () => speechUnloadFinished = true,
+      );
 
       await Future<void>.delayed(Duration.zero);
       expect(textUnloadFinished, isFalse);
