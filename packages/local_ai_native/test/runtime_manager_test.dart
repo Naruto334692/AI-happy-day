@@ -60,7 +60,13 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
   Future<void> dispose() async {
     disposeCalls++;
     final gate = generationGate;
-    if (gate != null && !gate.isCompleted) gate.complete();
+    if (gate != null && !gate.isCompleted) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 30), () {
+          if (!gate.isCompleted) gate.complete();
+        }),
+      );
+    }
     _loaded = false;
     events.add('text.dispose');
   }
@@ -116,7 +122,13 @@ class _FakeSpeechRuntime extends LocalAiSpeechRuntime {
   Future<void> dispose() async {
     disposeCalls++;
     final gate = transcriptionGate;
-    if (gate != null && !gate.isCompleted) gate.complete();
+    if (gate != null && !gate.isCompleted) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 30), () {
+          if (!gate.isCompleted) gate.complete();
+        }),
+      );
+    }
     _loaded = false;
     events.add('speech.dispose');
   }
@@ -755,16 +767,21 @@ void main() {
 
       final snapshots = <LocalAiRuntimeSnapshot>[];
       final subscription = manager.stateChanges.listen(snapshots.add);
+      var generationFinished = false;
       final generation = manager
           .generateText('private shutdown test prompt')
-          .toList();
+          .toList()
+          .whenComplete(() => generationFinished = true);
       while (!manager.snapshot.textGenerationActive) {
         await Future<void>.delayed(Duration.zero);
       }
-      final transcription = manager.transcribeSpeech(
-        Float32List.fromList([0.1, -0.1, 0.2]),
-        language: 'ru',
-      );
+      var transcriptionFinished = false;
+      final transcription = manager
+          .transcribeSpeech(
+            Float32List.fromList([0.1, -0.1, 0.2]),
+            language: 'ru',
+          )
+          .whenComplete(() => transcriptionFinished = true);
       while (!manager.snapshot.speechTranscriptionActive) {
         await Future<void>.delayed(Duration.zero);
       }
@@ -772,6 +789,8 @@ void main() {
       expect(manager.snapshot.isBusy, isTrue);
       await manager.dispose();
 
+      expect(generationFinished, isTrue);
+      expect(transcriptionFinished, isTrue);
       expect(manager.snapshot.isDisposed, isTrue);
       expect(manager.snapshot.operation, LocalAiRuntimeOperation.disposed);
       expect(manager.snapshot.textGenerationActive, isFalse);

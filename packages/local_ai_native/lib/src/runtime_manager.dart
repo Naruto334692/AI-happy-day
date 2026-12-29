@@ -116,6 +116,8 @@ class LocalAiRuntimeManager {
   bool _disposed = false;
   bool _textGenerationActive = false;
   bool _speechTranscriptionActive = false;
+  Completer<void>? _textGenerationDone;
+  Completer<void>? _speechTranscriptionDone;
 
   /// The current text runtime, or null when no text model is loaded.
   LocalAiTextRuntime? get textRuntime => _textRuntime;
@@ -249,6 +251,8 @@ class LocalAiRuntimeManager {
       throw StateError('Text generation is already active.');
     }
 
+    final inferenceDone = Completer<void>();
+    _textGenerationDone = inferenceDone;
     _textGenerationActive = true;
     _publishState(clearFailure: true);
     try {
@@ -259,11 +263,16 @@ class LocalAiRuntimeManager {
       }
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
-      // dispose() publishes the single terminal snapshot and clears activity
-      // flags after both native runtimes have been torn down.
-      if (!_disposed) {
-        _textGenerationActive = false;
-        _publishState();
+      try {
+        if (!_disposed) {
+          _textGenerationActive = false;
+          _publishState();
+        }
+      } finally {
+        if (identical(_textGenerationDone, inferenceDone)) {
+          _textGenerationDone = null;
+        }
+        if (!inferenceDone.isCompleted) inferenceDone.complete();
       }
     }
   }
@@ -285,6 +294,8 @@ class LocalAiRuntimeManager {
       throw StateError('Speech transcription is already active.');
     }
 
+    final inferenceDone = Completer<void>();
+    _speechTranscriptionDone = inferenceDone;
     _speechTranscriptionActive = true;
     _publishState(clearFailure: true);
     try {
@@ -295,9 +306,16 @@ class LocalAiRuntimeManager {
       }
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
-      if (!_disposed) {
-        _speechTranscriptionActive = false;
-        _publishState();
+      try {
+        if (!_disposed) {
+          _speechTranscriptionActive = false;
+          _publishState();
+        }
+      } finally {
+        if (identical(_speechTranscriptionDone, inferenceDone)) {
+          _speechTranscriptionDone = null;
+        }
+        if (!inferenceDone.isCompleted) inferenceDone.complete();
       }
     }
   }
@@ -357,25 +375,30 @@ class LocalAiRuntimeManager {
     Object? firstError;
     StackTrace? firstStackTrace;
 
-    Future<void> capture(Future<void> action) async {
+    Future<bool> capture(Future<void> action) async {
       try {
         await action;
+        return true;
       } on Object catch (error, stackTrace) {
         firstError ??= error;
         firstStackTrace ??= stackTrace;
         _publishState(failure: _classifyFailure(error));
+        return false;
       }
     }
 
     await _withLifecycleQueue(() async {
       _publishState(operation: LocalAiRuntimeOperation.disposing);
       try {
-        await capture(_disposeTextRuntime());
-        await capture(_disposeSpeechRuntime());
+        final textDisposed = await capture(_disposeTextRuntime());
+        final speechDisposed = await capture(_disposeSpeechRuntime());
+        await _awaitInferenceCompletion(
+          waitForTextRuntime: textDisposed,
+          waitForSpeechRuntime: speechDisposed,
+        );
       } finally {
-        // Runtime disposal cancels native work. Clear any manager-level
-        // activity flags before publishing the terminal, non-busy snapshot.
-        // Late inference-wrapper finally blocks are suppressed once disposed.
+        // Do not publish a terminal state until each successfully disposed
+        // runtime's manager wrapper has completed its own finally block.
         _textGenerationActive = false;
         _speechTranscriptionActive = false;
         _publishState(operation: LocalAiRuntimeOperation.disposed);
@@ -387,6 +410,22 @@ class LocalAiRuntimeManager {
     if (error != null) {
       Error.throwWithStackTrace(error, firstStackTrace!);
     }
+  }
+
+  Future<void> _awaitInferenceCompletion({
+    required bool waitForTextRuntime,
+    required bool waitForSpeechRuntime,
+  }) async {
+    final pending = <Future<void>>[];
+    final textDone = _textGenerationDone;
+    if (waitForTextRuntime && textDone != null) {
+      pending.add(textDone.future);
+    }
+    final speechDone = _speechTranscriptionDone;
+    if (waitForSpeechRuntime && speechDone != null) {
+      pending.add(speechDone.future);
+    }
+    if (pending.isNotEmpty) await Future.wait(pending);
   }
 
   Future<void> _disposeTextRuntime() async {
