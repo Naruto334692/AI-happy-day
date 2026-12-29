@@ -803,9 +803,9 @@ void main() {
 
       var textCancellationFinished = false;
       var speechCancellationFinished = false;
-      final textCancellation = manager
-          .cancelTextGeneration()
-          .whenComplete(() => textCancellationFinished = true);
+      final textCancellation = manager.cancelTextGeneration().whenComplete(
+        () => textCancellationFinished = true,
+      );
       final speechCancellation = manager
           .cancelSpeechTranscription()
           .whenComplete(() => speechCancellationFinished = true);
