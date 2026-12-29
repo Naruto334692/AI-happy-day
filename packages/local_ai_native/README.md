@@ -202,13 +202,15 @@ await manager.dispose();
 
 For Whisper, use `loadSpeechModel(modelId: ...)`. The manager also allows
 injected runtime factories for deterministic lifecycle tests. Manager
-`dispose()` is idempotent and prevents later loads. It cancels and tears down
-both engines, then awaits each successfully disposed runtime's active manager
-wrapper to finish before publishing the terminal snapshot. Active-generation
-and active-transcription flags are cleared only at the terminal transition;
-late wrapper state updates are suppressed after shutdown. The final snapshot
-therefore reports `isDisposed == true` and `isBusy == false`, and the returned
-dispose future does not complete while a managed inference wrapper is still
+`dispose()` is idempotent and prevents later loads. Runtime unload and
+same-kind model replacement wait for the corresponding managed inference
+wrapper to finish after the native runtime is disposed. This prevents a text
+generation stream from polling an invalidated native handle and prevents the
+next model from being allocated while the prior speech wrapper is still
+unwinding. Manager `dispose()` waits for both engines before publishing the
+terminal snapshot. The final snapshot therefore reports
+`isDisposed == true` and `isBusy == false`, and lifecycle methods do not
+complete while a managed inference wrapper for the disposed engine is still
 running.
 
 

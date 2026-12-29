@@ -836,6 +836,136 @@ void main() {
   );
 
   test(
+    'unloading both runtimes waits for active inference wrappers to finish',
+    () async {
+      final textEntry = await importModel('text-model', LocalModelKind.text);
+      final speechEntry = await importModel(
+        'speech-model',
+        LocalModelKind.speech,
+      );
+      final textGate = Completer<void>();
+      final speechGate = Completer<void>();
+      final textFake = _FakeTextRuntime(<String>[])..generationGate = textGate;
+      final speechFake = _FakeSpeechRuntime(<String>[])
+        ..transcriptionGate = speechGate;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () => textFake,
+        speechRuntimeFactory: () => speechFake,
+      );
+
+      await manager.loadTextModel(modelId: textEntry.modelId);
+      await manager.loadSpeechModel(modelId: speechEntry.modelId);
+
+      var generationFinished = false;
+      final generation = manager
+          .generateText('private unload test prompt')
+          .toList()
+          .whenComplete(() => generationFinished = true);
+      while (!manager.snapshot.textGenerationActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      var transcriptionFinished = false;
+      final transcription = manager
+          .transcribeSpeech(
+            Float32List.fromList([0.1, -0.1, 0.2]),
+            language: 'ru',
+          )
+          .whenComplete(() => transcriptionFinished = true);
+      while (!manager.snapshot.speechTranscriptionActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      var textUnloadFinished = false;
+      var speechUnloadFinished = false;
+      final textUnload = manager
+          .unloadTextModel()
+          .whenComplete(() => textUnloadFinished = true);
+      final speechUnload = manager
+          .unloadSpeechModel()
+          .whenComplete(() => speechUnloadFinished = true);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(textUnloadFinished, isFalse);
+      expect(speechUnloadFinished, isFalse);
+      expect(generationFinished, isFalse);
+      expect(transcriptionFinished, isFalse);
+      expect(manager.snapshot.textGenerationActive, isTrue);
+      expect(manager.snapshot.speechTranscriptionActive, isTrue);
+
+      await Future.wait([textUnload, speechUnload]);
+      await Future.wait([generation, transcription]);
+
+      expect(textUnloadFinished, isTrue);
+      expect(speechUnloadFinished, isTrue);
+      expect(generationFinished, isTrue);
+      expect(transcriptionFinished, isTrue);
+      expect(manager.textRuntime, isNull);
+      expect(manager.speechRuntime, isNull);
+      expect(manager.snapshot.textGenerationActive, isFalse);
+      expect(manager.snapshot.speechTranscriptionActive, isFalse);
+      expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+      expect(manager.snapshot.isBusy, isFalse);
+
+      await manager.dispose();
+    },
+  );
+
+  test(
+    'replacing a text model waits for the previous generation wrapper',
+    () async {
+      final firstEntry = await importModel('first-text', LocalModelKind.text);
+      final secondEntry = await importModel('second-text', LocalModelKind.text);
+      final gate = Completer<void>();
+      final events = <String>[];
+      final firstRuntime = _FakeTextRuntime(events)..generationGate = gate;
+      final replacementRuntime = _FakeTextRuntime(events);
+      var factoryCalls = 0;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () {
+          factoryCalls++;
+          return factoryCalls == 1 ? firstRuntime : replacementRuntime;
+        },
+      );
+
+      await manager.loadTextModel(modelId: firstEntry.modelId);
+      var generationFinished = false;
+      final generation = manager
+          .generateText('private model replacement prompt')
+          .toList()
+          .whenComplete(() => generationFinished = true);
+      while (!manager.snapshot.textGenerationActive) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      var replacementFinished = false;
+      final replacement = manager
+          .loadTextModel(modelId: secondEntry.modelId)
+          .whenComplete(() => replacementFinished = true);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(replacementFinished, isFalse);
+      expect(generationFinished, isFalse);
+      expect(manager.snapshot.textGenerationActive, isTrue);
+      expect(events.where((event) => event == 'text.load.start'), hasLength(1));
+
+      await replacement;
+      await generation;
+
+      expect(replacementFinished, isTrue);
+      expect(generationFinished, isTrue);
+      expect(firstRuntime.disposeCalls, 1);
+      expect(manager.textRuntime, same(replacementRuntime));
+      expect(manager.snapshot.textGenerationActive, isFalse);
+      expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
+
+      await manager.dispose();
+    },
+  );
+
+  test(
     'dispose clears active inference flags before the terminal snapshot',
     () async {
       final textEntry = await importModel('text-model', LocalModelKind.text);

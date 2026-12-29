@@ -446,19 +446,33 @@ class LocalAiRuntimeManager {
 
   Future<void> _disposeTextRuntime() async {
     final runtime = _textRuntime;
+    final inferenceDone = _textGenerationDone;
     _textRuntime = null;
     if (runtime != null) {
       _publishState();
-      await runtime.dispose();
+      try {
+        await runtime.dispose();
+      } finally {
+        // Runtime disposal invalidates the native handle. Do not return to
+        // the lifecycle queue until the managed stream has stopped polling it.
+        if (inferenceDone != null) await inferenceDone.future;
+      }
     }
   }
 
   Future<void> _disposeSpeechRuntime() async {
     final runtime = _speechRuntime;
+    final inferenceDone = _speechTranscriptionDone;
     _speechRuntime = null;
     if (runtime != null) {
       _publishState();
-      await runtime.dispose();
+      try {
+        await runtime.dispose();
+      } finally {
+        // Whisper disposal stops the worker; wait for its manager wrapper too
+        // before allowing another speech model to be loaded into this slot.
+        if (inferenceDone != null) await inferenceDone.future;
+      }
     }
   }
 
