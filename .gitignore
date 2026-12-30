@@ -1,0 +1,20 @@
+# CMake / native builds
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+Testing/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/

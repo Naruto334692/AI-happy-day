@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "runtime_network_access": false,
+  "dependencies": [
+    {
+      "name": "llama.cpp",
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "tag": "v1.2.0",
+      "commit": "7b923e60af99239b876f33c192b736623ab573cf",
+      "submodule": "third_party/llama.cpp",
+      "integration_status": "adapter_added_build_verification_pending"
+    },
+    {
+      "name": "whisper.cpp",
+      "repository": "https://github.com/ggml-org/whisper.cpp",
+      "tag": "v1.9.6",
+      "commit": "96ec4d9823e9d0211944172da35f9f29134af990",
+      "submodule": "third_party/whisper.cpp",
+      "integration_status": "adapter_added_build_verification_pending"
+    }
+  ],
+  "notes": [
+    "Upstream sources are pinned as git submodules for reproducible developer and CI builds.",
+    "Submodule fetches occur during build only; app runtime performs no dependency fetch or model download.",
+    "Each inference engine is configured in a separate CMake build directory because both projects define their own ggml target graph.",
+    "The adapters use CPU execution in this baseline. GPU and platform-specific acceleration require separate device profiling.",
+    "The adapters recompute SHA-256 before loading and require a matching digest from the private local model catalog."
+  ]
+}
