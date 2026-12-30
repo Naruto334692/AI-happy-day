@@ -1016,7 +1016,10 @@ void main() {
       expect(manager.snapshot.runtimeCleanupBlocked, isTrue);
       expect(manager.snapshot.lastFailure, LocalAiRuntimeFailure.nativeFailure);
       expect(manager.snapshot.isBusy, isFalse);
-      expect(manager.snapshot.toString(), isNot(contains(privateNativeMessage)));
+      expect(
+        manager.snapshot.toString(),
+        isNot(contains(privateNativeMessage)),
+      );
       expect(manager.textRuntime, isNull);
       expect(manager.speechRuntime, same(speechFake));
 
