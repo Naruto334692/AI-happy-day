@@ -7,11 +7,17 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 class _FakeTextRuntime extends LocalAiTextRuntime {
-  _FakeTextRuntime(this.events, {this.loadGate, this.loadError});
+  _FakeTextRuntime(
+    this.events, {
+    this.loadGate,
+    this.loadError,
+    this.disposeError,
+  });
 
   final List<String> events;
   final Completer<void>? loadGate;
   final Object? loadError;
+  final Object? disposeError;
 
   LocalModelFile? loadedModel;
   bool _loaded = false;
@@ -67,6 +73,7 @@ class _FakeTextRuntime extends LocalAiTextRuntime {
   @override
   Future<void> dispose() async {
     disposeCalls++;
+    if (disposeError != null) throw disposeError!;
     final gate = generationGate;
     if (gate != null && !gate.isCompleted) {
       unawaited(
@@ -962,6 +969,69 @@ void main() {
       expect(manager.snapshot.operation, LocalAiRuntimeOperation.idle);
 
       await manager.dispose();
+    },
+  );
+
+  test(
+    'failed runtime cleanup blocks future model loads without leaking details',
+    () async {
+      final textEntry = await importModel('text-model', LocalModelKind.text);
+      final speechEntry = await importModel(
+        'speech-model',
+        LocalModelKind.speech,
+      );
+      const privateNativeMessage = 'private native cleanup diagnostic';
+      final textFake = _FakeTextRuntime(
+        <String>[],
+        disposeError: const LocalAiException(
+          LocalAiStatus.internalError,
+          message: privateNativeMessage,
+        ),
+      );
+      final speechFake = _FakeSpeechRuntime(<String>[]);
+      var speechFactoryCalls = 0;
+      final manager = LocalAiRuntimeManager(
+        modelStore: store,
+        textRuntimeFactory: () => textFake,
+        speechRuntimeFactory: () {
+          speechFactoryCalls++;
+          return speechFake;
+        },
+      );
+
+      await manager.loadTextModel(modelId: textEntry.modelId);
+      await manager.loadSpeechModel(modelId: speechEntry.modelId);
+
+      await expectLater(
+        manager.unloadTextModel(),
+        throwsA(
+          isA<LocalAiException>().having(
+            (error) => error.status,
+            'status',
+            LocalAiStatus.internalError,
+          ),
+        ),
+      );
+
+      expect(manager.snapshot.runtimeCleanupBlocked, isTrue);
+      expect(manager.snapshot.lastFailure, LocalAiRuntimeFailure.nativeFailure);
+      expect(manager.snapshot.isBusy, isFalse);
+      expect(manager.snapshot.toString(), isNot(contains(privateNativeMessage)));
+      expect(manager.textRuntime, isNull);
+      expect(manager.speechRuntime, same(speechFake));
+
+      await expectLater(
+        manager.loadSpeechModel(modelId: speechEntry.modelId),
+        throwsStateError,
+      );
+      expect(speechFactoryCalls, 1);
+      expect(manager.speechRuntime, same(speechFake));
+      expect(manager.snapshot.lastFailure, LocalAiRuntimeFailure.cleanupFailed);
+
+      await manager.dispose();
+      expect(speechFake.disposeCalls, 1);
+      expect(manager.snapshot.isDisposed, isTrue);
+      expect(manager.snapshot.runtimeCleanupBlocked, isTrue);
     },
   );
 

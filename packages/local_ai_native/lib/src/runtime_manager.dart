@@ -34,6 +34,7 @@ enum LocalAiRuntimeFailure {
   cancelled,
   invalidState,
   nativeFailure,
+  cleanupFailed,
   unexpectedFailure,
 }
 
@@ -50,6 +51,7 @@ class LocalAiRuntimeSnapshot {
     this.lastFailure,
     this.textGenerationActive = false,
     this.speechTranscriptionActive = false,
+    this.runtimeCleanupBlocked = false,
   });
 
   final LocalAiRuntimeOperation operation;
@@ -60,6 +62,7 @@ class LocalAiRuntimeSnapshot {
   final LocalAiRuntimeFailure? lastFailure;
   final bool textGenerationActive;
   final bool speechTranscriptionActive;
+  final bool runtimeCleanupBlocked;
 
   int get residentRuntimeCount => (textLoaded ? 1 : 0) + (speechLoaded ? 1 : 0);
 
@@ -116,6 +119,7 @@ class LocalAiRuntimeManager {
   bool _disposed = false;
   bool _textGenerationActive = false;
   bool _speechTranscriptionActive = false;
+  bool _runtimeCleanupBlocked = false;
   Completer<void>? _textGenerationDone;
   Completer<void>? _speechTranscriptionDone;
 
@@ -138,6 +142,7 @@ class LocalAiRuntimeManager {
     lastFailure: _lastFailure,
     textGenerationActive: _textGenerationActive,
     speechTranscriptionActive: _speechTranscriptionActive,
+    runtimeCleanupBlocked: _runtimeCleanupBlocked,
   );
 
   /// Emits lifecycle-only state changes; no user content or file paths.
@@ -452,6 +457,12 @@ class LocalAiRuntimeManager {
       _publishState();
       try {
         await runtime.dispose();
+      } on Object catch (error, stackTrace) {
+        // The native handle's cleanup status is unknown. Block every future
+        // model load so another large runtime cannot be allocated on top of it.
+        _runtimeCleanupBlocked = true;
+        _publishState(failure: _classifyFailure(error));
+        Error.throwWithStackTrace(error, stackTrace);
       } finally {
         // Runtime disposal invalidates the native handle. Do not return to
         // the lifecycle queue until the managed stream has stopped polling it.
@@ -468,6 +479,11 @@ class LocalAiRuntimeManager {
       _publishState();
       try {
         await runtime.dispose();
+      } on Object catch (error, stackTrace) {
+        // A failed native cleanup makes further model allocation unsafe.
+        _runtimeCleanupBlocked = true;
+        _publishState(failure: _classifyFailure(error));
+        Error.throwWithStackTrace(error, stackTrace);
       } finally {
         // Whisper disposal stops the worker; wait for its manager wrapper too
         // before allowing another speech model to be loaded into this slot.
@@ -482,6 +498,12 @@ class LocalAiRuntimeManager {
   ) {
     return _withLifecycleQueue(() async {
       _ensureNotDisposed();
+      if (_runtimeCleanupBlocked &&
+          (operation == LocalAiRuntimeOperation.loadingText ||
+              operation == LocalAiRuntimeOperation.loadingSpeech)) {
+        _publishState(failure: LocalAiRuntimeFailure.cleanupFailed);
+        throw StateError('A previous native runtime cleanup failed.');
+      }
       _publishState(operation: operation, clearFailure: true);
       try {
         return await action();

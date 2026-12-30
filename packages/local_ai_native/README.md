@@ -211,7 +211,11 @@ unwinding. Manager `dispose()` waits for both engines before publishing the
 terminal snapshot. The final snapshot therefore reports
 `isDisposed == true` and `isBusy == false`, and lifecycle methods do not
 complete while a managed inference wrapper for the disposed engine is still
-running.
+running. Native unload status codes are checked and surfaced as typed failures.
+If cleanup cannot be confirmed, `runtimeCleanupBlocked` is latched and the
+manager rejects all further model loads instead of allocating another large
+runtime in an uncertain native state; the UI should ask the user to restart
+the app process.
 
 
 ## Privacy-safe runtime failure state

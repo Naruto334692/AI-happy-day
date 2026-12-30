@@ -181,7 +181,10 @@ class LocalAiSpeechRuntime {
       // Cancellation is expected during dispose.
     }
 
-    await Isolate.run(() => _disposeWhisperInWorker(handle.address));
+    final status = await Isolate.run(
+      () => _disposeWhisperInWorker(handle.address),
+    );
+    checkNativeStatus(status, message: 'Could not unload local speech model.');
   }
 
   void _ensureNotDisposed() {

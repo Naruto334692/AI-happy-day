@@ -205,8 +205,14 @@ class LocalAiTextRuntime {
       ahdLlmCancel(handle, requestId);
     }
 
-    await Isolate.run(() => _disposeLlmInWorker(handle.address));
-    _activeRequestId = null;
+    try {
+      final status = await Isolate.run(
+        () => _disposeLlmInWorker(handle.address),
+      );
+      checkNativeStatus(status, message: 'Could not unload local text model.');
+    } finally {
+      _activeRequestId = null;
+    }
   }
 
   void _ensureNotDisposed() {
