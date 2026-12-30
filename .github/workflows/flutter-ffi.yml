@@ -154,6 +154,14 @@ jobs:
           print("Android ARM64 APK contains both local-AI libraries and libc++_shared.so")
           PY
 
+      - name: Publish local-AI FFI smoke APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-ai-ffi-smoke-android-arm64-debug
+          path: .ci/flutter_ffi_harness/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
   ios-simulator-package:
     runs-on: macos-latest
     timeout-minutes: 120
